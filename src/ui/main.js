@@ -172,6 +172,7 @@ scene('play', '遊んでいる所', () => () => start('dusk', mk('dusk', (c) => 
 scene('first', 'はじめの航路の始まり', () => () => start('calm', G.newGame('calm', 5)));
 scene('rift', '2つめの航路', () => () => start('rift', mk('rift', (c) => ({ turn: 8, hand: c(['prism', 'valve', 'wind', 'tongs', 'pFlywheel']), pool: { f: 2, s: 3, t: 3 }, m: [null, 'arc', null, 'splitter', null, 'overheat', null] }))));
 scene('many', '手札が多い・数が大きい', () => () => start('dusk', mk('dusk', (c) => ({ turn: 12, hand: c(['coal', 'jar', 'bolt', 'pOverheat', 'oiler', 'gear', 'spark', 'spark', 'mist', 'static', 'soot', 'soot', 'tongs', 'coal', 'coal', 'jar', 'pLathe', 'pSplitter', 'pDynamo', 'bolt', 'bolt']), pool: { f: 23, s: 18, t: 31 }, eng: { f: 51, s: 12, t: 11 }, gears: 5, count: 28, twice: 1, m: ['boiler', 'overheat', 'winch', 'flywheel', 'flywheel', 'splitter', 'dynamo', 'lathe', 'overheat'] }))));
+scene('drawer', 'スマホの荷棚（横長では play と同じ）', () => () => { SCENES.play.setup()(); if (document.querySelector('.shelfbtn')) board.press('shelf'); });
 scene('win', '起動した旗', () => () => { const s = { ...G.newGame('rift', 3), over: 'win', won: 'mass', isBest: true, turn: 10 }; s.stats = { ...s.stats, bestPlays: 128, runs: 1234, bestFire: 999 }; start('rift', s); showBanner(s); });
 scene('lose', '日が沈んだ旗', () => () => { const s = { ...G.newGame('dusk', 3), over: 'lose', turn: 12 }; start('dusk', s); showBanner(s); });
 scene('pile', '捨て札の中身', () => () => { const s = mk('dusk', (c) => ({ discard: c(Object.keys(CARDS)) })); start('dusk', s); openPile('discard', s); });

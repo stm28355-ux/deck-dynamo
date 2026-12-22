@@ -11,11 +11,11 @@ const errors = [];
 const bad = [];
 const ok = (name, v) => { console.log(`${v ? '○' : '×'} ${name}`); if (!v) bad.push(name); };
 // 3つの筋を別々の窓で同時に押す（続けると1分を越える。裏のタブは時計が遅くなるので、タブでなく窓）
-async function part(name, run) {
+async function part(name, run, [width, height] = [1366, 657]) {
   const { targetId } = await conn.send('Target.createTarget', { url: 'about:blank', newWindow: true });
   const p = await attach(conn, targetId);
   await p.send('Runtime.enable');
-  await p.send('Emulation.setDeviceMetricsOverride', { width: 1366, height: 657, deviceScaleFactor: 1, mobile: false });
+  await p.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 500 });
   conn.on((m) => {
     if (m.sessionId && p.sessionId && m.sessionId !== p.sessionId) return;
     if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description);
@@ -33,12 +33,12 @@ async function part(name, run) {
     const r = await ev(`(() => { const e = document.querySelectorAll('${sel}')[${n}]; if (!e) return null; const b = e.getBoundingClientRect(); return [b.x + b.width * .4, b.y + b.height * .45]; })()`);
     if (!r) return false;
     for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await p.send('Input.dispatchMouseEvent', { type, x: r[0], y: r[1], button: type === 'mouseMoved' ? 'none' : 'left', clickCount: 1 });
-    await sleep(30);
+    await sleep(16);
     return true;
   };
   const key = (k) => p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code: k, windowsVirtualKeyCode: 27 });
   const st = () => ev('(() => { const s = window.__board.state; return s && { turn: s.turn, hand: s.hand.map((c) => c.k), pool: s.pool, eng: s.eng, over: s.over, count: s.count, disc: s.discard.length, gears: s.gears, ms: s.slots.map((x) => x.m) }; })()');
-  const idle = async () => { for (let i = 0; i < 100 && !(await ev('window.__board.idle()')); i++) await sleep(60); await sleep(280); };
+  const idle = async () => { for (let i = 0; i < 300 && !(await ev('window.__board.idle()')); i++) await sleep(20); await sleep(250); };
 
   const box = (q) => ev(`(() => { const b = document.querySelector('${q}').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()`);
   const log = [];
@@ -47,22 +47,26 @@ async function part(name, run) {
   for (const [n, v] of log) if (v === undefined) console.log(`  ${n}`); else ok(n, v);
 }
 
-const playThrough = async ({ ev, open, has, mouse, st, idle, ok, say }) => {
+const startAndUndo = async ({ ev, open, mouse, st, idle, ok }) => {
   // 航路図 → 出発
   await open('?test');
   ok('航路図に島が3つ', (await ev('document.querySelectorAll(".isle").length')) === 3);
   await mouse('.isle');
   await idle();
-  let s = await st();
-  ok('島を押すと航路が始まり、5枚引く', s?.turn === 1 && s.hand.length === 5);
+  const s0 = await st();
+  ok('島を押すと航路が始まり、5枚引く', s0?.turn === 1 && s0.hand.length === 5);
   // 手札を全部押す（続けて早く）
   for (let i = 0; i < 5; i++) await mouse('.hand .card:not(.gone)');
-  s = await st();
+  const s = await st();
   ok('続けて押しても、全部出せる', s.hand.length === 0 && s.count === 5);
   await mouse('[data-act=undo]');
   ok('1つ戻せる', (await st()).count === 4);
   await idle();
   ok('戻した札が手札に見える', (await ev('document.querySelectorAll(".hand .card:not(.gone)").length')) === 1);
+};
+
+const playThrough = async ({ ev, open, has, mouse, st, idle, ok, say }) => {
+  await open('?test=first');
   // 吹き出しの通りに押して、最後まで遊ぶ（光っている物 → なければレバー）
   let acts = 0;
   while (!(await st()).over && acts++ < 400) {
@@ -80,7 +84,7 @@ const playThrough = async ({ ev, open, has, mouse, st, idle, ok, say }) => {
     if (await mouse('.engine')) { if (JSON.stringify(await st()) !== JSON.stringify(before)) continue; }
     await mouse('.lever');
   }
-  s = await st();
+  const s = await st();
   say(`光っている物を押すだけで ${acts} 手、${s.turn} 手番、結果 ${s.over}`);
   ok('終わりまで遊べる', !!s.over);
   await idle();
@@ -152,8 +156,44 @@ const saveAndQuit = async ({ open, has, mouse, st, idle, ok }) => {
 };
 
 const stop = setTimeout(() => { console.log('× 70秒を越えたので止めた'); conn.close(); server.close(); process.exit(1); }, 70000);
+// 起動して、次の航路へ
+const winAndNext = async ({ ev, open, has, mouse, st, idle, ok }) => {
+  await open('?test=many');
+  await mouse('.engine');
+  ok('主機関を押すと起動する', (await st()).over === 'win');
+  for (let i = 0; i < 60 && !(await has('.banner.win')); i++) await sleep(100);
+  await sleep(900);
+  ok('起動の旗が出る', await has('.banner.win .cloth'));
+  ok('最後の航路では「次の航路へ」を出さない', !(await has('.b-btns [data-act^="stage:"]')));
+  await open('?test=win');
+  await sleep(900);
+  await mouse('.b-btns [data-act^="stage:"]');
+  await idle();
+  ok('次の航路へ進む', (await ev('document.body.dataset.screen')) === '航路:夕焼けの関所' && !(await has('.banner')) && (await st()).turn === 1);
+};
+
+// スマホの大きさ：荷棚は引き出し
+const phone = async ({ ev, open, has, mouse, st, idle, ok }) => {
+  await open('?test=play');
+  await mouse('.shelfbtn');
+  ok('荷棚の引き出しが開く', !(await ev('document.querySelector(".drawer").hidden')));
+  const n = (await st()).disc;
+  await mouse('.drawer .crate.can');
+  ok('引き出しから札を取れる', (await st()).disc === n + 1);
+  await idle();
+  await mouse('.shelfbtn');
+  ok('引き出しが閉じる', await ev('document.querySelector(".drawer").hidden'));
+  await mouse('[data-act="card:pOverheat"]');
+  await mouse('.slot.target');
+  ok('押して、押して、機械を建てられる', (await st()).ms.filter((x) => x === 'overheat').length === 1);
+  await idle();
+  await mouse('.lever');
+  await idle();
+  ok('次の手番へ進む', (await st()).turn === 7);
+};
+
 try {
-  await Promise.all([part('始めから終わりまで', playThrough), part('引っぱる・窓', dragAndDialogs), part('続きから・やめる', saveAndQuit)]);
+  await Promise.all([part('始める・戻す', startAndUndo), part('起動・次の航路', winAndNext), part('スマホ', phone, [375, 812]), part('終わりまで', playThrough), part('引っぱる・窓', dragAndDialogs), part('続きから・やめる', saveAndQuit)]);
   ok(`エラー 0（${errors.length}）`, !errors.length);
   if (errors.length) console.log(errors.slice(0, 5).join('\n'));
 } finally { clearTimeout(stop); await conn.close(); server.close(); }

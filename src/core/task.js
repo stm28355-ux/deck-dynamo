@@ -6,7 +6,7 @@ export const readySlots = (s) => s.slots.flatMap((x, at) => (x.m && canAct(s, { 
 export const affordable = (s) => Object.keys(s.shelf).filter((k) => canAct(s, { a: 'buy', k }));
 
 export function nextTask(s) {
-  if (s.over) return { key: 'over', text: '', at: [] };
+  if (s.over) return { key: 'over', text: s.over === 'win' ? '起動した！' : '日が沈んだ', at: [] };
   if (s.pend) return { key: 'burn', text: '抜く札を1枚えらぼう。抜かなくてもよい', at: ['hand'] };
   const e = { a: 'pour', at: 'E' };
   if (canAct(s, e) && act(s, e, false).s.over === 'win') return { key: 'go', text: '力が足りた！ 主機関を押して、起動しよう', at: ['engine'] };
