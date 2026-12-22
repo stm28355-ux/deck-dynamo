@@ -52,7 +52,7 @@ export function makePlay({ root, fx, sky, onEnd, onAct, onPile, menu }) {
   function build() {
     st = stageOf(s.stage);
     L = layout(st);
-    root.className = `play ${L.portrait ? 'tall' : 'wide'}`;
+    root.className = `play ${L.portrait ? 'tall' : 'wide'} ${!L.portrait && L.VW < 1130 ? 'narrow' : ''}`;
     root.innerHTML = '';
     cards = new Map();
     ui = {};
