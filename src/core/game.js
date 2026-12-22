@@ -39,7 +39,8 @@ export function newGame(stageId, seed = 1) {
 }
 
 // ---- 起きたことの記録：その時の見える物の写しを付ける（画面が1つずつ見せるため） ----
-const view = (s) => ({
+export const view = (s) => ({
+  turn: s.turn, over: s.over, shelf: { ...s.shelf }, played: s.played.length, pend: s.pend,
   pool: { ...s.pool }, eng: { ...s.eng }, gears: s.gears, twice: s.twice, count: s.count,
   slots: s.slots.map((x) => ({ ...x })), deck: s.deck.length, discard: s.discard.length, removed: s.removed.length,
   hand: s.hand.map((c) => ({ ...c })),

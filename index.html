@@ -6,11 +6,12 @@
 <title>Deck Dynamo</title>
 <link rel="stylesheet" href="style.css">
 </head>
-<!-- 仮の画面。骨組み（どこに何を置くか）は入れていない。docs/plan.md の「画面の顔」を決めてから、ここに描く。
-     決めたら data-face に一言を書く（none のまま 0.2.0 に上げるとテストが止める） -->
-<body data-screen="start" data-face="none">
-<div id="app"></div>
+<body data-screen="map" data-face="空を飛ぶ船の断面図が画面ぜんぶ">
+<canvas id="sky"></canvas>
+<div id="shaker"><div id="app"></div></div>
+<canvas id="fx"></canvas>
 <div id="dialog-root"></div>
 <script type="module" src="src/ui/main.js"></script>
+  <div class="turnme"><svg viewBox="0 0 96 72"><rect x="30" y="6" width="36" height="60" rx="6" fill="#fffaf0" stroke="#3b2a30" stroke-width="3"/><path d="M36 20h24v26H36z" fill="#4fb6d6" stroke="#3b2a30" stroke-width="2"/><path d="M22 52a30 30 0 0 1-4-34l-8 4M18 18l6 7" fill="none" stroke="#ffe27a" stroke-width="4" stroke-linecap="round"/></svg><p>縦に持ちかえると、大きく遊べる</p><button onclick="this.parentNode.hidden = true">このまま遊ぶ</button></div>
 </body>
 </html>

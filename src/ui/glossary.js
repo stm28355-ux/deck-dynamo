@@ -1,21 +1,19 @@
-// 遊び方と用語集（手順10）：項目を選ぶと、図と短い説明が出る。どこからでも開けて、閉じると元の画面。
-// 押しても一覧を作り直さず、勝手にスクロールしない（印を付け替えるだけ）。
-// 並べ方は入っていない（ここは仮）。画面の顔に合わせて作る：図鑑の札・本の見開き・盤の上の物を直に押す など。
+// 遊び方と用語集：青い設計図の1枚の紙。上が図と説明、下は絵のタイル。押しても並びは変わらない。
 import { GLOSSARY } from './glossary-data.js';
 import { openDialog } from './dialog.js';
+import { play } from './audio.js';
 
 export const items = () => GLOSSARY.flatMap((g) => g.items);
-
 export function openGlossary(first = 'cycle', onClose) {
   const body = (el) => {
-    el.innerHTML = `<p>${items().map((it) => `<button data-act="gl:${it.id}" data-gl="${it.id}">${it.name}</button>`).join(' ')}</p><div data-gl-view></div>`;
+    el.innerHTML = `<div class="gl-view" data-gl-view></div><div class="gl-list">${GLOSSARY.map((g) => `<div class="gl-cat"><h4>${g.cat}</h4><div>${g.items.map((it) => `<button data-act="gl:${it.id}" data-gl="${it.id}" aria-label="${it.name}"><span class="gl-tile">${it.tile}</span><span>${it.name}</span></button>`).join('')}</div></div>`).join('')}</div>`;
     const view = el.querySelector('[data-gl-view]');
     const show = (id) => {
       const it = items().find((x) => x.id === id) ?? items()[0];
-      view.innerHTML = `${it.fig()}<h3>${it.name}</h3>${it.text.map((t) => `<p>${t}</p>`).join('')}`;
+      view.innerHTML = `${it.fig()}<div><h3>${it.name}</h3>${it.text.map((t) => `<p>${t}</p>`).join('')}</div>`;
       for (const b of el.querySelectorAll('[data-gl]')) b.toggleAttribute('aria-current', b.dataset.gl === it.id);
     };
-    el.addEventListener('click', (e) => { const b = e.target.closest('[data-gl]'); if (b) show(b.dataset.gl); });
+    el.addEventListener('click', (e) => { const b = e.target.closest('[data-gl]'); if (b) { play('pick'); show(b.dataset.gl); } });
     show(first);
   };
   return openDialog({ title: '遊び方と用語集', kind: 'glossary', body, onClose });
