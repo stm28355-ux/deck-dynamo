@@ -107,7 +107,7 @@ export function makePlay({ root, fx, sky, onEnd, onAct, onPile, menu }) {
     ui.removed = add(`<button class="chip ${flat}" data-act="pile:removed">${icon('scrap')}<b>0</b></button>`, L.removed);
     ui.undo = add(`<button class="chip undo ${flat}" data-act="undo" aria-label="1つ戻す">${icon('undo')}</button>`, L.undo);
     ui.lever = add(`<button class="lever ${flat}" data-act="end"><svg viewBox="0 0 112 130"><path d="M14 96h84v30H14z" fill="#5a6473" class="ink"/><path d="M20 100h72v6H20z" fill="#8a95a3"/><g class="l-arm"><path d="M56 104V34" class="ink" stroke-width="13"/><path d="M56 104V34" stroke="#c3ccd6" stroke-width="7"/><circle cx="56" cy="26" r="17" fill="#d9483b" class="ink"/><path d="M48 20c2-4 6-6 10-6" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/></g><path d="M40 96a16 13 0 0 1 32 0z" fill="#e2b04a" class="ink"/></svg><span>次の手番</span></button>`, L.lever);
-    ui.count = add('<div class="count"></div>', { x: L.portrait ? L.VW / 2 - 60 : L.pool.x + L.pool.w + 12, y: L.portrait ? L.hand.y - 18 : L.pool.y + 6 });
+    ui.count = add(`<div class="count ${L.VW < 1130 ? 'short' : ''}"></div>`, { x: L.portrait ? L.VW / 2 - 60 : L.pool.x + L.pool.w + (L.VW < 1130 ? 4 : 12), y: L.portrait ? L.hand.y - 18 : L.pool.y + 6 });
     ui.hand = add('<div class="hand"></div>');
     ui.bubble = add('<div class="bubble"><div class="b-in"></div></div>', L.bubble);
     ui.skip = add('<button class="skip" data-act="skipburn" hidden>抜かない</button>', { x: L.VW / 2 - 60, y: L.hand.y - (L.portrait ? 40 : 46) });
