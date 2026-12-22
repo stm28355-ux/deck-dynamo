@@ -1,21 +1,23 @@
-// 通しのボットを何回か回し、遊びの区切りごとの手数を出す。--mono <ファイル> で単調さの記録も書く。
-// node tools/bot.mjs [--seeds 10] [--mono <scratchpad>/mono.json]
-// 単調さは：node ~/.claude/skills/game-build/道具/単調さ.mjs <scratchpad>/mono.json
+// 通しのボットを航路ごとに回し、勝ち・手番・使われ方を出す。--mono <ファイル> で単調さの記録も書く。
+// node tools/bot.mjs [--seeds 40] [--mono <scratchpad>/mono.json]
 import { writeFileSync } from 'node:fs';
-import { playThrough } from '../src/core/bot.js';
-import { SEGMENT } from '../src/core/game.js';
+import { basePolicy, playThrough } from '../src/core/bot.js';
+import { STAGES } from '../src/core/stages.js';
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
-const seeds = Number(arg('--seeds', 10));
+const seeds = Number(arg('--seeds', 40));
 const mono = arg('--mono', null);
-
-const runs = Array.from({ length: seeds }, (_, i) => playThrough(i + 1));
-const most = runs.reduce((a, r) => (r.segs.length > a.length ? r.segs : a), []); // 終わりの早い回もあるので、一番長い回に合わせる
-const segs = most.map((g, i) => ({ name: g.name, turns: runs.reduce((a, r) => a + (r.segs[i]?.turns ?? 0), 0) / seeds, actions: {} }));
-for (const r of runs) r.segs.forEach((g, i) => { for (const [k, v] of Object.entries(g.actions)) segs[i].actions[k] = (segs[i].actions[k] ?? 0) + v; });
-console.log(`通し ${seeds} 回：終わりまで ${runs.filter((r) => r.over).length} 回、平均 ${(runs.reduce((a, r) => a + r.turns, 0) / seeds).toFixed(1)} 手`);
-for (const g of segs) console.log(`  ${g.name}  ${g.turns.toFixed(1)} 手  ${Object.entries(g.actions).map(([k, v]) => `${k} ${v}`).join('・')}`);
+const segments = [];
+for (const st of STAGES) {
+  const runs = Array.from({ length: seeds }, (_, i) => playThrough(st.id, i + 1, basePolicy(st.id)));
+  const won = runs.filter((r) => r.win);
+  const avg = (f, l = runs) => (l.reduce((a, r) => a + f(r), 0) / (l.length || 1)).toFixed(1);
+  console.log(`${st.name}：起動 ${won.length}/${seeds}、平均 ${avg((r) => r.turn, won)} 手番、押す数 ${avg((r) => r.acts)}、1手番の札の最多 ${avg((r) => r.stats.bestPlays)}、火の最大 ${avg((r) => r.stats.bestFire)}`);
+  const actions = {};
+  for (const r of runs) for (const g of r.segs) for (const [k, v] of Object.entries(g.actions)) actions[k] = (actions[k] ?? 0) + v;
+  segments.push({ name: st.name, actions });
+}
 if (mono) {
-  writeFileSync(mono, JSON.stringify({ game: 'Deck Dynamo', unit: SEGMENT, segments: segs.map(({ name, actions }) => ({ name, actions })) }, null, 1));
+  writeFileSync(mono, JSON.stringify({ game: 'Deck Dynamo', unit: '航路', segments }, null, 1));
   console.log(`単調さの記録：${mono}`);
 }
