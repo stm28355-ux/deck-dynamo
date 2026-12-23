@@ -24,8 +24,8 @@ export const saveSettings = (o) => write(SETTINGS, o);
 // laps は区切り（試合・周・日など。core/game.js の segmentOf）ごとの時間。欄は最初に決める（後から足すと古い記録に残らない）
 export function loadRecords() {
   const r = { counts: {}, max: {}, playSec: 0, laps: [], ...read(RECORDS, {}) };
-  // 0.2.0 の3つの航路は、目標と荷棚が今と違う。最短の手番だけ数え直す（起動した印は残す）
-  if (!r.v) { for (const id of ['calm', 'rift', 'dusk']) delete r.max[`best:${id}`]; r.v = 2; }
+  // 0.2.0（試作）の3つの航路は、目標も荷棚も今と違う。航路の旗と最短は始めから。ほかの記録は残す
+  if (!r.v) { for (const id of ['calm', 'rift', 'dusk']) { delete r.max[`best:${id}`]; delete r.counts[`win:${id}`]; } r.v = 2; }
   return r;
 }
 export const saveRecords = (r) => write(RECORDS, r);

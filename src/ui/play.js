@@ -724,6 +724,7 @@ export function makePlay({ root, fx, sky, onEnd, onAct, onPile, menu, crewOf = (
     // 始めの5枚を配る動きから見せる
     deal() { const v = G.view(s); for (const e of cards.values()) e.remove(); cards.clear(); v.hand = []; paint(v, true); seq++; queue.push({ e: 'draw', cards: s.hand, view: G.view(s), seq, first: true }); pump(); },
     idle: () => !pumping,
+    commit(a) { rush(); return commit(a); }, // 確かめの道具用：手をそのまま渡す
     arm(k) { armed = s.hand.find((c) => c.k === k); hints(); }, // 確かめの場面（?test）用
     pips,
   };

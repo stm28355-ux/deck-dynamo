@@ -31,11 +31,12 @@ export function gearLine(id) {
   if (up.out) p.push(up.out.map(([c, n]) => pw(c, n)).join(''));
   for (const k of ['spin', 'sweep', 'dawn', 'burn']) if (up[k]) p.push(pw(...up[k]));
   if (up.kinds) p.push(`1種類につき ${pw(...up.kinds)}`);
-  if (up.draw) p.push(MACHINES[id].draw ? `札${up.draw}枚` : `札も${up.draw}枚引く`);
-  if (up.hold) p.push(`${up.hold} までしまう`);
+  if (up.draw && !MACHINES[id].draw) return `${icon('gear')} を付けると、札も${up.draw}枚引く`;
+  if (up.draw) p.push(`札${up.draw}枚`);
+  if (up.hold) p.push(`しまえる力が ${up.hold}`);
   if (up.take) p.push(`${up.take}枚`);
   if (up.copy) p.push(`写し${up.copy}枚`);
-  return `${icon('gear')} を付けると ${icon('arrow', 'sm')} ${p.join('・')}`;
+  return `${icon('gear')} を付けると、${p.join('・')} になる`;
 }
 export function machineLines(id, gear = 0) {
   const m = specOf({ m: id, gear });

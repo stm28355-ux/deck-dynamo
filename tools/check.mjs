@@ -70,8 +70,8 @@ const startAndUndo = async ({ ev, open, has, mouse, st, idle, ok }) => {
 };
 
 const playThrough = async ({ ev, open, has, mouse, st, idle, ok, say }) => {
-  await open('?test=first');
-  // 吹き出しの通りに押して、最後まで遊ぶ（光っている物 → なければレバー）
+  // 終わりぎわの3手番を、吹き出しの通りに押して最後まで遊ぶ（光っている物 → なければレバー）。全部の手番は、ボットの筋が通す
+  await open('?test=nearend');
   let acts = 0;
   while (!(await st()).over && acts++ < 400) {
     const before = await st();
@@ -192,6 +192,34 @@ const winAndNext = async ({ ev, open, has, mouse, st, idle, ok }) => {
   ok('次の航路へ進む', (await ev('document.body.dataset.screen')) === '航路:風車の丘' && !(await has('.banner')) && (await st()).turn === 1);
 };
 
+// ボットの手を本物の画面に通す：新しい機械・札の動きを全部見せて、終わった後の数字が決まりの数と合うか
+const botRun = (ids) => async ({ ev, open, ok }) => {
+  for (const [id, force] of ids) {
+    await open(`?test=${id}`);
+    const r = await ev(`(async () => {
+      const { choose, basePolicy } = await import('/src/core/bot.js');
+      const { canAct } = await import('/src/core/game.js');
+      const b = window.__board; const seen = new Set(); let n = 0; const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const id = b.state.stage; const p = { ...basePolicy(id), ...${JSON.stringify(force ?? {})} };
+      while (!b.state.over && n++ < 700) {
+        const s = b.state;
+        // ときどき、ボットが選ばない手（働きの札・歯車を機械に）を先に出す
+        const extra = s.pend ? null : s.hand.map((c) => c.k === 'gear' ? s.slots.map((_, at) => ({ a: 'gear', u: c.u, at })).find((a) => canAct(s, a)) : ['echo', 'sail', 'manual', 'broom'].includes(c.k) && canAct(s, { a: 'play', u: c.u }) ? { a: 'play', u: c.u } : null).find(Boolean);
+        const a = extra ?? choose(s, p);
+        if (!b.commit(a)) return { err: 'できない手 ' + JSON.stringify(a) };
+        if (n % 6 === 0) await wait(12);
+      }
+      for (let i = 0; i < 400 && !b.idle(); i++) await wait(20);
+      await wait(350);
+      const s = b.state; const q = (x) => Number(document.querySelector(x).textContent);
+      const same = q('.pile.deck b') === s.deck.length && q('.pile.disc b') === s.discard.length && q('.pile.used b') === s.played.length && document.querySelectorAll('.hand .card:not(.gone)').length === s.hand.length && document.querySelectorAll('.geared').length === s.slots.filter((x) => x.gear).length;
+      return { over: s.over, n, same, left: document.querySelectorAll('.fly,.cardback').length, ms: s.slots.map((x) => x.m).filter(Boolean).length };
+    })()`);
+    ok(`${id}：${r.n}手・${r.over}・機械${r.ms}台で終わり、見える数が合う`, !r.err && !!r.over && r.same && !r.left);
+    if (r.err) ok(r.err, false);
+  }
+};
+
 // 自由な遊び：えらぶ・混ぜ直す・出る
 const freePlay = async ({ ev, open, has, mouse, st, idle, ok }) => {
   await open('?test=mapwon');
@@ -239,7 +267,7 @@ const phone = async ({ ev, open, has, mouse, st, idle, ok }) => {
 };
 
 try {
-  await Promise.all([part('始める・戻す', startAndUndo), part('起動・次の航路', winAndNext), part('スマホ', phone, [375, 812]), part('終わりまで', playThrough), part('引っぱる・窓', dragAndDialogs), part('続きから・やめる', saveAndQuit), part('自由な遊び', freePlay)]);
+  await Promise.all([part('始める・戻す', startAndUndo), part('起動・次の航路', winAndNext), part('スマホ', phone, [375, 812]), part('終わりまで', playThrough), part('引っぱる・窓', dragAndDialogs), part('続きから・やめる', saveAndQuit), part('自由な遊び', freePlay), part('ボット1', botRun([['bell'], ['crane'], ['mill'], ['yard'], ['rift']])), part('ボット2', botRun([['soot'], ['dusk0'], ['whole'], ['play'], ['freego']]))]);
   ok(`エラー 0（${errors.length}）`, !errors.length);
   if (errors.length) console.log(errors.slice(0, 5).join('\n'));
 } finally { clearTimeout(stop); await conn.close(); server.close(); }

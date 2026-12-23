@@ -10,7 +10,7 @@ const start = (f, s, t) => [...Array(f).fill('spark'), ...Array(s).fill('mist'),
 
 export const STAGES = [
   {
-    id: 'calm', name: '朝なぎの港', turns: 8, cols: 4, rows: 2,
+    id: 'calm', name: '朝なぎの港', turns: 10, cols: 4, rows: 2,
     slots: [S(0, 0, 1, 'boiler'), S(1, 0, 2, 'winch'), S(2, 0, 3), S(3, 0.5, 'E'), S(2, 1, 3)],
     deck: START_DECK,
     shelf: { coal: 5, jar: 5, prism: 4, pArc: 1, pOverheat: 1 },
@@ -34,41 +34,41 @@ export const STAGES = [
   },
   {
     // 札を引く機械を回しきる：枚数がそのまま火になる
-    id: 'mill', name: '風車の丘', turns: 9, cols: 4, rows: 2,
+    id: 'mill', name: '風車の丘', turns: 10, cols: 4, rows: 2,
     slots: [S(0, 0, 1, 'wheel'), S(1, 0, 2, 'winch'), S(2, 0, 5), S(0, 1, 1), S(1, 1, 6, 'flywheel'), S(3, 0.5, 'E'), S(2, 1, 5)],
     deck: start(3, 3, 4),
     shelf: { coal: 4, jar: 5, bolt: 5, valve: 4, rivet: 4, sail: 3, wind: 2, pFlywheel: 1, pDynamo: 1, pWinch: 1 },
-    goals: { mass: 48 },
+    goals: { mass: 44 },
   },
   {
     // ほとんど空の盤：どの台に何を建てるか。設計図で山が軽くなる
-    id: 'yard', name: '浮きドック', turns: 11, cols: 4, rows: 3,
+    id: 'yard', name: '浮きドック', turns: 12, cols: 4, rows: 3,
     slots: [S(0, 0, 1), S(1, 0, 4), S(0, 1, 3, 'scrap'), S(1, 1, 4), S(2, 1, 7, 'winch'), S(0, 2, 6), S(1, 2, 4), S(3, 1, 'E')],
     deck: [...START_DECK, 'pBoiler', 'pDynamo', 'pArc'],
     shelf: { coal: 5, jar: 5, tongs: 3, bolt: 5, pDynamo: 1, pArc: 1, pOverheat: 1, pWhistle: 1, pCam: 1, pBoiler: 1 },
-    goals: { mass: 64 },
+    goals: { mass: 44 },
   },
   {
     id: 'rift', name: '雲の切れ間', turns: 10, cols: 4, rows: 2,
     slots: [S(0, 0, 1), S(1, 0, 2), S(2, 0, 6, 'winch'), S(0, 1, 4, 'splitter'), S(1, 1, 5), S(2, 1, 6), S(3, 0.5, 'E')],
     deck: START_DECK,
     shelf: { coal: 5, jar: 5, bolt: 5, prism: 4, tongs: 3, echo: 3, pBoiler: 1, pTank: 1, pOverheat: 1, pFlywheel: 1 },
-    goals: { mass: 60, trio: 20 },
+    goals: { mass: 60, trio: 16 },
   },
   {
     // 歯車を機械に付けるか、納めるか。すすとのつきあい
-    id: 'soot', name: 'すすの谷', turns: 11, cols: 4, rows: 3,
+    id: 'soot', name: 'すすの谷', turns: 12, cols: 4, rows: 3,
     slots: [S(0, 0, 1, 'dynamo'), S(1, 0, 2, 'lathe'), S(2, 0, 8), S(0, 1, 4, 'sweeper'), S(1, 1, 5), S(2, 1, 8, 'winch'), S(0, 2, 7), S(1, 2, 5, 'overheat'), S(3, 1, 'E')],
     deck: [...START_DECK, 'soot', 'soot'],
     shelf: { coal: 5, jar: 5, bolt: 5, broom: 2, manual: 3, oiler: 2, pDynamo: 1, pBoiler: 1, pScrap: 1, pArc: 1 },
-    goals: { mass: 38, gears: 7 },
+    goals: { mass: 32, gears: 7 },
   },
   {
-    id: 'dusk', name: '夕焼けの関所', turns: 12, cols: 4, rows: 3,
+    id: 'dusk', name: '夕焼けの関所', turns: 13, cols: 4, rows: 3,
     slots: [S(0, 0, 1, 'boiler'), S(1, 0, 2), S(2, 0.5, 8, 'winch'), S(0, 1, 4), S(1, 1, 2), S(0, 2, 6), S(1, 2, 7), S(2, 2, 8), S(3, 1, 'E')],
     deck: START_DECK,
     shelf: { coal: 5, jar: 5, bolt: 5, tongs: 3, oiler: 2, pSplitter: 1, pDynamo: 2, pOverheat: 1, pTank: 1, pLathe: 1 },
-    goals: { mass: 62, trio: 18, gears: 10 },
+    goals: { mass: 52, trio: 14, gears: 10 },
   },
 ];
 

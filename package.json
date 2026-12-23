@@ -1,6 +1,6 @@
 {
   "name": "deck-dynamo",
-  "version": "0.2.0",
+  "version": "0.9.0",
   "private": true,
   "type": "module",
   "description": "札で力をためて機械を回し、日が沈むまでに船を飛ばす、デッキ構築×機械のゲーム",
