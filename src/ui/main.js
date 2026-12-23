@@ -1,7 +1,8 @@
 // 画面の入口：航路図（map）と遊ぶ画面（play）の行き来・保存・記録・窓。
 import * as G from '../core/game.js';
 import { CARDS } from '../core/content.js';
-import { STAGES, stageOf } from '../core/stages.js';
+import { STAGES, freeId, stageOf } from '../core/stages.js';
+import { STORY, crewOf, freeOpen, isOpen, won } from '../core/story.js';
 import { VERSION } from '../version.js';
 import { TEST, SCENE, SCENES, scene, now, loop } from './test.js';
 import { load, save, wipe, loadSettings, saveSettings, loadRecords, saveRecords, addCount, setMax, exportText, importText } from './store.js';
@@ -12,7 +13,10 @@ import { DEFS, icon } from './icons.js';
 import { screenK } from './layout.js';
 import { makeSky } from './sky.js';
 import { makeFx } from './fx.js';
-import { buildMap } from './map.js';
+import { buildMap, flag } from './map.js';
+import { openFree, randomCode } from './free.js';
+import { CREW } from './art-crew.js';
+import { ISLAND, otter } from './art-ship.js';
 import { cardClass, cardFace, makePlay } from './play.js';
 import { time } from './format.js';
 import { startPlaylog, exportPlaylog } from './playlog.js';
@@ -43,12 +47,16 @@ const board = makePlay({
   },
   onEnd: (s) => showBanner(s),
   onPile: (which, s) => openPile(which, s),
+  crewOf: () => crewOf(rec),
 });
 
 function finish(s) {
   saved = null;
   if (!TEST) wipe();
-  if (s.over !== 'win') return;
+  const free = s.stage.startsWith('free:');
+  if (s.over !== 'win') { if (!free) { const n = STAGES[STAGES.findIndex((x) => x.id === s.stage) + 1]; const was = !n || isOpen(rec, n.id); addCount(rec, `lose:${s.stage}`); s.opened = !was && isOpen(rec, n.id); } return; }
+  s.joins = !free && !won(rec, s.stage);
+  if (free) { addCount(rec, 'win:free'); const k = `best:free:${stageOf(s.stage).board}`; s.isBest = !rec.max[k] || s.turn < rec.max[k]; if (s.isBest) rec.max[k] = s.turn; addCount(rec, `goal:${s.won}`); return; }
   addCount(rec, `win:${s.stage}`);
   addCount(rec, `goal:${s.won}`);
   const k = `best:${s.stage}`;
@@ -74,6 +82,7 @@ function start(id, state = null) {
   closeBanner();
   mode = 'play';
   document.body.dataset.screen = `航路:${stageOf(id).name}`;
+  if (id.startsWith('free:')) document.body.dataset.screen += `:${id.slice(5)}`;
   const s = state ?? G.newGame(id, Math.floor(Math.random() * 1e9));
   lapStart = now();
   board.open(s);
@@ -85,23 +94,31 @@ const GOAL = { mass: '火の力で', trio: '3色をそろえて', gears: '歯車
 function showBanner(s) {
   closeBanner();
   const win = s.over === 'win';
+  const free = s.stage.startsWith('free:');
   const i = STAGES.findIndex((x) => x.id === s.stage);
-  const next = STAGES[i + 1];
+  const next = free ? null : STAGES[i + 1];
+  const go = next && isOpen(rec, next.id);
+  const end = win && s.joins && !next && !free; // 最後の航路を初めて起動した：締めの場面
   const num = (label, v, ic) => `<li>${icon(ic)}<span>${label}</span><b>${v}</b></li>`;
+  const btn = (act, label, main) => `<button data-act="${act}" class="${main ? 'go' : ''}">${label}</button>`;
   banner = document.createElement('div');
-  banner.className = `banner ${win ? 'win' : 'lose'}`;
-  banner.innerHTML = `<div class="cloth"><h2>${win ? '起動！' : '日が沈んだ'}</h2><p>${win ? `${GOAL[s.won]}、${s.turn}手番目に飛び立った${s.isBest ? '<em>最短</em>' : ''}` : '主機関は目を覚まさなかった。機械と札の組み方を変えて、もう一度'}</p>
-    <ul>${num('1手番に出した札', s.stats.bestPlays, 'card')}${num('機械が動いた数', s.stats.runs, 'gear')}${num('1手番の火', s.stats.bestFire, 'f')}</ul>
-    <div class="b-btns">${win && next ? `<button data-act="stage:${next.id}" class="go">次の航路へ</button>` : ''}<button data-act="again" class="${win && next ? '' : 'go'}">もう一度</button><button data-act="tomap">航路図</button><button data-act="fold">盤を見る</button></div></div><button class="mini" data-act="unfold">${win ? '起動！' : '日が沈んだ'}<span>結果を開く</span></button>`;
+  banner.className = `banner ${win ? 'win' : 'lose'} ${end ? 'ending' : ''}`;
+  const mate = !win || !s.joins || free ? '' : end
+    ? `<div class="crewrow">${STAGES.map((x, k) => `<span style="--d:${-k * 0.17}s">${CREW[x.id].art}</span>`).join('')}<span class="cap">${otter}</span></div><p class="told">8つの島をこえて、船は夕焼けの向こうへ。甲板はもう、にぎやかだ。<br>これからは、行き先を自分でえらべる。</p>`
+    : `<div class="joined"><span>${CREW[s.stage].art}</span><p><b>${STORY[s.stage].who}が仲間になった</b><br>「${STORY[s.stage].say}」</p></div>`;
+  banner.innerHTML = `<div class="cloth"><h2>${end ? '夜の空へ！' : win ? '起動！' : '日が沈んだ'}</h2><p>${win ? `${GOAL[s.won]}、${s.turn}手番目に飛び立った${s.isBest ? '<em>最短</em>' : ''}` : s.opened ? '風が変わった。次の航路にも、もう行ける' : '主機関は目を覚まさなかった。機械と札の組み方を変えて、もう一度'}</p>
+    ${mate}<ul>${num('1手番に出した札', s.stats.bestPlays, 'card')}${num('機械が動いた数', s.stats.runs, 'mach')}${num('1手番の火', s.stats.bestFire, 'f')}</ul>
+    <div class="b-btns">${end ? btn('free', '自由な遊びへ', true) : ''}${win && go ? btn(`stage:${next.id}`, '次の航路へ', true) : ''}${free ? btn('free-next', '荷棚を混ぜ直して出る', win) : ''}${btn('again', 'もう一度', !end && !(win && (go || free)))}${!win && go ? btn(`stage:${next.id}`, '次の航路へ') : ''}${btn('tomap', '航路図')}${btn('fold', '盤を見る')}</div></div><button class="mini" data-act="unfold">${win ? '起動！' : '日が沈んだ'}<span>結果を開く</span></button>`;
   banner.dataset.stage = s.stage;
   document.getElementById('shaker').append(banner);
+  if (win && s.joins) sound('join');
 }
 function closeBanner() { banner?.remove(); banner = null; }
 
 // ---- 窓 ----
 function openPile(which, s) {
-  const list = { deck: s.deck, discard: [...s.discard, ...s.played], removed: s.removed }[which];
-  const name = { deck: '山札', discard: '捨て札', removed: '抜いた札' }[which];
+  const list = { deck: s.deck, used: s.played, discard: s.discard, removed: s.removed }[which];
+  const name = { deck: '山札', used: '使った札', discard: '捨て札', removed: '抜いた札' }[which];
   const order = Object.keys(CARDS);
   const by = {};
   for (const c of list) by[c.k] = (by[c.k] ?? 0) + 1;
@@ -110,9 +127,32 @@ function openPile(which, s) {
 }
 function openRecords() {
   const row = (n, v) => `<div class="row"><span>${n}</span><b>${v}</b></div>`;
-  openDialog({ title: '記録', kind: 'records', body: `${STAGES.map((st) => row(st.name, rec.counts[`win:${st.id}`] ? `起動 ${rec.counts[`win:${st.id}`]}回・最短 ${rec.max[`best:${st.id}`]}手番` : 'まだ')).join('')}
-    ${row('1手番に出した札の最多', rec.max.plays ?? 0)}${row('1回の連鎖で動いた機械の最多', rec.max.chain ?? 0)}${row('1手番の火の最多', rec.max.fire ?? 0)}
-    ${row('火の力で起動', `${rec.counts['goal:mass'] ?? 0}回`)}${row('3色で起動', `${rec.counts['goal:trio'] ?? 0}回`)}${row('歯車で起動', `${rec.counts['goal:gears'] ?? 0}回`)}${row('遊んだ時間', time(rec.playSec))}` });
+  const isle = (st) => { const n = rec.counts[`win:${st.id}`] ?? 0; return `<div class="r-isle ${n ? '' : 'yet'}"><span class="r-art">${ISLAND[st.id]}${n ? `<i>${flag}</i>` : ''}</span><b>${st.name}</b><span>${n ? `最短 ${rec.max[`best:${st.id}`] ?? '−'}手番<br>起動 ${n}回` : 'まだ'}</span></div>`; };
+  openDialog({ title: '記録', kind: 'records', body: `<div class="r-isles">${STAGES.map(isle).join('')}</div><div class="r-rows">
+    ${row('1手番に出した札の最多', rec.max.plays ?? 0)}${row('1回の連鎖で動いた機械の最多', rec.max.chain ?? 0)}${row('1手番の火の最多', rec.max.fire ?? 0)}${row('自由な遊びで起動', `${rec.counts['win:free'] ?? 0}回`)}
+    ${row('火の力で起動', `${rec.counts['goal:mass'] ?? 0}回`)}${row('3色で起動', `${rec.counts['goal:trio'] ?? 0}回`)}${row('歯車で起動', `${rec.counts['goal:gears'] ?? 0}回`)}${row('遊んだ時間', time(rec.playSec))}</div>` });
+}
+// 自由な遊び：えらんだ盤・番号・速さは記録と一緒に覚えておく
+function freeSetup() {
+  rec.free ??= { board: 'line', code: randomCode(), pace: 'mid' };
+  openFree(rec.free, {
+    best: (b) => rec.max[`best:free:${b}`],
+    resume: saved?.stage.startsWith('free:') && mode === 'map' ? saved.turn : 0,
+    onChange: () => { if (!TEST) saveRecords(rec); },
+    onStart: (id) => { closeDialog('start'); start(id); },
+    onResume: () => { closeDialog('start'); start(saved.stage, saved); },
+  });
+}
+let toastOff = 0;
+function lockedNote(b, id) {
+  b.classList.remove('deny'); void b.offsetWidth; b.classList.add('deny');
+  sound('no');
+  const i = STAGES.findIndex((x) => x.id === id);
+  const el = document.querySelector('.toast');
+  el.textContent = id === 'free' ? `${STAGES.at(-1).name}を起動すると開く` : `先に${STAGES[i - 1].name}を起動しよう`;
+  el.hidden = false;
+  clearTimeout(toastOff);
+  toastOff = setTimeout(() => { el.hidden = true; }, 2200);
 }
 function openSettings() {
   openDialog({
@@ -126,7 +166,7 @@ function openSettings() {
         <div class="row"><span>操作の記録</span><button data-act="playlog">書き出す</button></div>
         <div class="row"><span>今の航路をやめる</span><button data-act="quit">やめて航路図へ</button></div>
         <div class="row"><span>記録を全部消す</span><button data-act="reset">消して始める</button></div>
-        <p>版 ${VERSION}（試作）</p>`;
+        <p>版 ${VERSION}</p>`;
       const io = el.querySelector('[data-io]');
       el.querySelector('[data-act=volume]').addEventListener('input', (e) => { settings.volume = Number(e.target.value); setAudio(settings); saveSettings(settings); sound('pick'); });
       el.querySelector('[data-act=mute]').addEventListener('change', (e) => { settings.mute = e.target.checked; setAudio(settings); saveSettings(settings); });
@@ -141,7 +181,7 @@ function openSettings() {
         b.addEventListener('click', () => { if (performance.now() - armed > 3000) { armed = performance.now(); b.textContent = 'もう一度押すと決まる'; return; } fn(); });
       };
       twice('[data-act=quit]', () => { saved = null; wipe(); closeDialog('quit'); toMap(); });
-      twice('[data-act=reset]', () => { saved = null; wipe(); rec = { counts: {}, max: {}, playSec: 0, laps: [] }; saveRecords(rec); closeDialog('reset'); toMap(); });
+      twice('[data-act=reset]', () => { saved = null; wipe(); rec = { counts: {}, max: {}, playSec: 0, laps: [], v: 2 }; saveRecords(rec); closeDialog('reset'); toMap(); });
     },
   });
 }
@@ -153,6 +193,9 @@ document.addEventListener('click', (e) => {
   wake();
   const a = b.dataset.act;
   if (a.startsWith('stage:')) { const id = a.slice(6); start(id, saved?.stage === id && mode === 'map' ? saved : null); return; }
+  if (a.startsWith('locked:')) { lockedNote(b, a.slice(7)); return; }
+  if (a === 'free') { sound('pick'); if (mode === 'play') toMap(); freeSetup(); return; }
+  if (a === 'free-next') { rec.free.code = randomCode(); start(freeId(rec.free.board, rec.free.code, rec.free.pace)); return; }
   if (a === 'again') { start(banner.dataset.stage); return; }
   if (a === 'tomap') { toMap(); sound('pick'); return; }
   if (a === 'fold') { banner.classList.add('folded'); return; }
@@ -166,21 +209,30 @@ document.addEventListener('pointerdown', wake, { capture: true });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !dialogOpen()) board.cancel(); });
 
 // ---- 確かめの場面（?test=名前）。tools/shots.mjs が全部を4つの大きさで撮る ----
-const mk = (id, over) => { const s = G.newGame(id, 3); let u = 900; const c = (ks) => ks.map((k) => ({ u: u++, k })); const o = over(c); if (o.m) { o.m.forEach((m, i) => { if (m) s.slots[i] = { m, have: 0, runs: 0, spin: 0 }; }); delete o.m; } return { ...s, ...o, nextU: 2000 }; };
+const mk = (id, over) => { const s = G.newGame(id, 3); let u = 900; const c = (ks) => ks.map((k) => ({ u: u++, k })); const o = over(c); if (o.m) { o.m.forEach((m, i) => { s.slots[i] = { m, have: 0, runs: 0, spin: 0, gear: 0, hold: { f: 0, s: 0, t: 0 } }; }); delete o.m; } if (o.gearAt) { for (const i of o.gearAt) s.slots[i].gear = 1; delete o.gearAt; } if (o.hold) { s.slots[o.hold[0]].hold = o.hold[1]; delete o.hold; } return { ...s, ...o, nextU: 2000 }; };
 scene('start', '始まり', () => toMap);
-scene('play', '遊んでいる所', () => () => start('dusk', mk('dusk', (c) => ({ turn: 6, hand: c(['coal', 'jar', 'bolt', 'pOverheat', 'oiler', 'gear']), pool: { f: 3, s: 2, t: 1 }, eng: { f: 24, s: 3, t: 5 }, gears: 2, count: 7, m: ['boiler', 'flywheel', 'winch', 'arc', null, 'splitter', 'dynamo', 'lathe', null], discard: c(['spark', 'mist', 'soot', 'coal']) }))));
-scene('first', 'はじめの航路の始まり', () => () => start('calm', G.newGame('calm', 5)));
-scene('rift', '2つめの航路', () => () => start('rift', mk('rift', (c) => ({ turn: 8, hand: c(['prism', 'valve', 'wind', 'tongs', 'pFlywheel']), pool: { f: 2, s: 3, t: 3 }, m: [null, 'arc', null, 'splitter', null, 'overheat', null] }))));
-scene('many', '手札が多い・数が大きい', () => () => start('dusk', mk('dusk', (c) => ({ turn: 12, hand: c(['coal', 'jar', 'bolt', 'pOverheat', 'oiler', 'gear', 'spark', 'spark', 'mist', 'static', 'soot', 'soot', 'tongs', 'coal', 'coal', 'jar', 'pLathe', 'pSplitter', 'pDynamo', 'bolt', 'bolt']), pool: { f: 23, s: 18, t: 31 }, eng: { f: 51, s: 12, t: 11 }, gears: 5, count: 28, twice: 1, m: ['boiler', 'overheat', 'winch', 'flywheel', 'flywheel', 'splitter', 'dynamo', 'lathe', 'overheat'] }))));
+const allWon = () => ({ counts: Object.fromEntries(STAGES.map((x, i) => [`win:${x.id}`, i + 1])), max: Object.fromEntries(STAGES.map((x) => [`best:${x.id}`, x.turns])), playSec: 0, laps: [], v: 2 });
+const midWay = () => ({ counts: { 'win:calm': 1, 'win:bell': 2, 'win:crane': 1 }, max: { 'best:calm': 4, 'best:bell': 7, 'best:crane': 9 }, playSec: 0, laps: [], v: 2 });
+scene('play', '遊んでいる所', () => () => { rec = midWay(); start('dusk', mk('dusk', (c) => ({ turn: 6, hand: c(['coal', 'jar', 'bolt', 'pOverheat', 'oiler', 'gear']), pool: { f: 3, s: 2, t: 1 }, eng: { f: 24, s: 3, t: 5 }, gears: 2, count: 7, extra: 2, m: ['boiler', 'flywheel', 'winch', 'arc', null, 'splitter', 'tank', 'lathe', null], gearAt: [0], hold: [6, { f: 5, s: 2, t: 0 }], played: c(['spark', 'coal', 'mist']), discard: c(['spark', 'mist', 'soot', 'coal']) }))); });
+scene('first', 'はじめの航路の始まり', () => () => { rec = { counts: {}, max: {}, playSec: 0, laps: [], v: 2 }; start('calm', G.newGame('calm', 5)); });
+STAGES.slice(1).forEach((x) => scene(x.id === 'dusk' ? 'dusk0' : x.id, `${x.name}の始まり`, () => () => { rec = midWay(); start(x.id, G.newGame(x.id, 5)); }));
+scene('many', '手札が多い・数が大きい', () => () => { rec = allWon(); start('dusk', mk('dusk', (c) => ({ turn: 12, hand: c(['coal', 'jar', 'bolt', 'pOverheat', 'oiler', 'gear', 'spark', 'spark', 'mist', 'static', 'soot', 'soot', 'tongs', 'coal', 'coal', 'jar', 'pLathe', 'pSplitter', 'pDynamo', 'bolt', 'bolt']), pool: { f: 23, s: 18, t: 31 }, eng: { f: 51, s: 12, t: 11 }, gears: 5, count: 28, twice: 1, extra: 6, m: ['boiler', 'overheat', 'winch', 'flywheel', 'tank', 'splitter', 'dynamo', 'lathe', 'overheat'], gearAt: [0, 1, 2, 3, 4], hold: [4, { f: 11, s: 10, t: 3 }], played: c(Array(28).fill('coal')), discard: c(Array(17).fill('jar')) }))); });
+scene('whole', '新しい機械がならんだ盤', () => () => { rec = allWon(); start('free:rows:7:mid', mk('free:rows:7:mid', (c) => ({ turn: 3, hand: c(['echo', 'sail', 'manual', 'broom', 'gear', 'rivet']), pool: { f: 2, s: 4, t: 5 }, m: ['wheel', 'whistle', 'cam', 'sorter', 'copier', 'tank', 'sweeper', 'scrap', 'arc', 'overheat'], discard: c(['coal', 'soot', 'prism']) }))); });
+scene('gear', '歯車を持って、機械をえらぶ所', () => () => { SCENES.play.setup()(); board.arm('gear'); });
 scene('drawer', 'スマホの荷棚（横長では play と同じ）', () => () => { SCENES.play.setup()(); if (document.querySelector('.shelfbtn')) board.press('shelf'); });
-scene('win', '起動した旗', () => () => { const s = { ...G.newGame('rift', 3), over: 'win', won: 'mass', isBest: true, turn: 10 }; s.stats = { ...s.stats, bestPlays: 128, runs: 1234, bestFire: 999 }; start('rift', s); showBanner(s); });
-scene('lose', '日が沈んだ旗', () => () => { const s = { ...G.newGame('dusk', 3), over: 'lose', turn: 12 }; start('dusk', s); showBanner(s); });
+scene('win', '起動した旗', () => () => { rec = midWay(); const s = { ...G.newGame('crane', 3), over: 'win', won: 'mass', isBest: true, joins: true, turn: 9 }; s.stats = { ...s.stats, bestPlays: 128, runs: 1234, bestFire: 999 }; start('crane', s); showBanner(s); });
+scene('winagain', '2回目の起動の旗', () => () => { rec = midWay(); const s = { ...G.newGame('calm', 3), over: 'win', won: 'mass', isBest: false, turn: 7 }; start('calm', s); showBanner(s); });
+scene('ending', '最後の航路の後', () => () => { rec = allWon(); const s = { ...G.newGame('dusk', 3), over: 'win', won: 'trio', isBest: true, joins: true, turn: 11 }; s.stats = { ...s.stats, bestPlays: 41, runs: 230, bestFire: 96 }; start('dusk', s); showBanner(s); });
+scene('lose', '日が沈んだ旗', () => () => { rec = midWay(); rec.counts['lose:mill'] = 2; const s = { ...G.newGame('mill', 3), over: 'lose', opened: true, turn: 9 }; start('mill', s); showBanner(s); });
+scene('freewin', '自由な遊びの起動の旗', () => () => { rec = allWon(); rec.free = { board: 'rows', code: 7, pace: 'mid' }; const s = { ...G.newGame('free:rows:7:mid', 3), over: 'win', won: 'gears', isBest: true, turn: 10 }; start(s.stage, s); showBanner(s); });
 scene('pile', '捨て札の中身', () => () => { const s = mk('dusk', (c) => ({ discard: c(Object.keys(CARDS)) })); start('dusk', s); openPile('discard', s); });
 scene('help', '遊び方と用語集', () => () => { toMap(); openGlossary(); });
 scene('help2', '用語集の機械', () => () => { toMap(); openGlossary('m-flywheel'); });
 scene('settings', '設定', () => () => { toMap(); openSettings(); });
-scene('records', '記録（一番長くなる）', () => () => { rec = { counts: { 'win:calm': 1234, 'win:rift': 999, 'win:dusk': 999, 'goal:mass': 1234, 'goal:trio': 999, 'goal:gears': 999 }, max: { 'best:calm': 8, 'best:rift': 10, 'best:dusk': 12, plays: 1234, chain: 999, fire: 9999 }, playSec: 5000, laps: [] }; toMap(); openRecords(); });
-scene('mapwon', '全部起動した航路図', () => () => { rec = { counts: { 'win:calm': 1, 'win:rift': 2, 'win:dusk': 3 }, max: { 'best:calm': 4, 'best:rift': 7, 'best:dusk': 12 }, playSec: 0, laps: [] }; saved = { ...G.newGame('rift', 1), turn: 10 }; toMap(); });
+scene('records', '記録（一番長くなる）', () => () => { rec = allWon(); rec.counts = { ...Object.fromEntries(STAGES.map((x) => [`win:${x.id}`, 1234])), 'goal:mass': 1234, 'goal:trio': 999, 'goal:gears': 999, 'win:free': 1234 }; Object.assign(rec.max, { plays: 1234, chain: 999, fire: 9999 }); rec.playSec = 5000; toMap(); openRecords(); });
+scene('mapmid', '半分まで進んだ航路図', () => () => { rec = midWay(); saved = { ...G.newGame('mill', 1), turn: 5 }; toMap(); });
+scene('mapwon', '全部起動した航路図', () => () => { rec = allWon(); saved = { ...G.newGame('rift', 1), turn: 10 }; toMap(); });
+scene('free', '自由な遊びの準備', () => () => { rec = allWon(); rec.free = { board: 'fork', code: 1234, pace: 'mid' }; rec.max['best:free:fork'] = 9; saved = { ...G.newGame('free:line:5:slow', 1), turn: 5 }; toMap(); freeSetup(); });
 
 // ---- 始める ----
 function fit() {

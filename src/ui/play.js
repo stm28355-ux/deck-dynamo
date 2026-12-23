@@ -1,15 +1,16 @@
 // 遊ぶ画面：船の断面。描く（build・paint）・押す（do）・起きたことを順に見せる（show）。
 // 決まりの state（s）は押した瞬間に進み、画面は ev の列を追いかける。追いかけている間に押すと、残りをすぐ見せ終えて次の手に進む。
-import { CARDS, COLORS, MACHINES, POWER } from '../core/content.js';
+import { CARDS, COLORS, MACHINES, POWER, specOf } from '../core/content.js';
 import * as G from '../core/game.js';
 import { stageOf } from '../core/stages.js';
-import { affordable, nextTask, readySlots } from '../core/task.js';
+import { affordable, gearSlots, nextTask, readySlots } from '../core/task.js';
 import { machineArt } from './art-machines.js';
 import { cardArt } from './art-cards.js';
 import { engineSvg, hullSvg, otter, propeller, sunIcon } from './art-ship.js';
+import { CREW } from './art-crew.js';
 import { icon, pips } from './icons.js';
 import { layout, lengthOf, roundPath } from './layout.js';
-import { cardLines, cardMarks, goalLines, machineLines, machineOut, powers, preview, previewLine, pw } from './info.js';
+import { cardLines, cardMarks, gearLine, goalLines, machineLines, machineOut, powers, preview, previewLine, pw } from './info.js';
 import { play } from './audio.js';
 import { onDrag } from './pointer.js';
 import { note } from './playlog.js';
@@ -30,7 +31,7 @@ function fitMarks(html) {
 export const cardFace = (k) => `<span class="c-art">${cardArt(k)}</span>${fitMarks(cardMarks(k))}<span class="c-name">${CARDS[k].build ? MACHINES[CARDS[k].build].name : CARDS[k].name}</span>`;
 export const cardClass = (k) => { const c = CARDS[k]; const g = c.give ?? {}; const cs = COLORS.filter((x) => g[x]); return `k-${c.kind} ${c.kind === 'power' ? (cs.length > 1 ? 'c-all' : `c-${cs[0]}`) : ''}`; };
 
-export function makePlay({ root, fx, sky, onEnd, onAct, onPile, menu }) {
+export function makePlay({ root, fx, sky, onEnd, onAct, onPile, menu, crewOf = () => [] }) {
   let s = null;
   let L = null;
   let st = null;
@@ -68,6 +69,7 @@ export function makePlay({ root, fx, sky, onEnd, onAct, onPile, menu }) {
     ui.sun = add(`<div class="sun">${sunIcon}</div>`);
     ui.left = add('<div class="left"></div>', L.left);
     ui.otter = add(`<div class="otterbox">${otter}</div>`, L.otter);
+    if (L.crew) for (const [i, id] of crewOf().entries()) { const e = add(`<div class="mate">${CREW[id].art}</div>`, { x: L.crew.x + i * L.crew.step, y: L.crew.y, w: L.crew.w, h: L.crew.h }); e.style.setProperty('--d', `${-i * 0.37}s`); }
     root.append(el(hullSvg(L)));
     // 管
     const pipes = L.pipes.map((p) => roundPath(p));
@@ -102,11 +104,12 @@ export function makePlay({ root, fx, sky, onEnd, onAct, onPile, menu }) {
     ui.pool.append(ui.twice);
     // 山・捨て札・抜いた札・戻す・レバー
     const flat = L.deck.flat ? 'flat' : '';
-    ui.deck = add(`<button class="pile deck ${flat}" data-act="pile:deck"><i></i><b>0</b><span>山札</span></button>`, L.deck);
-    ui.discard = add(`<button class="pile disc ${flat}" data-act="pile:discard"><i></i><b>0</b><span>捨て札</span></button>`, L.discard);
+    ui.deck = add(`<button class="pile deck ${flat}" data-act="pile:deck"><i></i><b>0</b><span>山札</span><em class="refill"></em></button>`, L.deck);
+    ui.used = add('<button class="pile used flat" data-act="pile:used"><i></i><b>0</b><span>使った札</span></button>', L.used);
+    ui.discard = add('<button class="pile disc flat" data-act="pile:discard"><i></i><u class="top"></u><b>0</b><span>捨て札</span></button>', L.discard);
     ui.removed = add(`<button class="chip ${flat}" data-act="pile:removed">${icon('scrap')}<b>0</b></button>`, L.removed);
     ui.undo = add(`<button class="chip undo ${flat}" data-act="undo" aria-label="1つ戻す">${icon('undo')}</button>`, L.undo);
-    ui.lever = add(`<button class="lever ${flat}" data-act="end"><svg viewBox="0 0 112 130"><path d="M14 96h84v30H14z" fill="#5a6473" class="ink"/><path d="M20 100h72v6H20z" fill="#8a95a3"/><g class="l-arm"><path d="M56 104V34" class="ink" stroke-width="13"/><path d="M56 104V34" stroke="#c3ccd6" stroke-width="7"/><circle cx="56" cy="26" r="17" fill="#d9483b" class="ink"/><path d="M48 20c2-4 6-6 10-6" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/></g><path d="M40 96a16 13 0 0 1 32 0z" fill="#e2b04a" class="ink"/></svg><span>次の手番</span></button>`, L.lever);
+    ui.lever = add(`<button class="lever ${flat}" data-act="end"><svg viewBox="0 0 112 130"><path d="M14 96h84v30H14z" fill="#5a6473" class="ink"/><path d="M20 100h72v6H20z" fill="#8a95a3"/><g class="l-arm"><path d="M56 104V34" class="ink" stroke-width="13"/><path d="M56 104V34" stroke="#c3ccd6" stroke-width="7"/><circle cx="56" cy="26" r="17" fill="#d9483b" class="ink"/><path d="M48 20c2-4 6-6 10-6" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/></g><path d="M40 96a16 13 0 0 1 32 0z" fill="#e2b04a" class="ink"/></svg><span>次の手番</span><em class="extra" hidden></em></button>`, L.lever);
     ui.count = add(`<div class="count ${L.VW < 1130 ? 'short' : ''}"></div>`, { x: L.portrait ? L.VW / 2 - 60 : L.pool.x + L.pool.w + (L.VW < 1130 ? 4 : 12), y: L.portrait ? L.hand.y - 18 : L.pool.y + 6 });
     ui.hand = add('<div class="hand"></div>');
     ui.bubble = add('<div class="bubble"><div class="b-in"></div></div>', L.bubble);
@@ -120,17 +123,26 @@ export function makePlay({ root, fx, sky, onEnd, onAct, onPile, menu }) {
   // ---- 見える物を v（その時の写し）に合わせる ----
   function paintSlot(i, x) {
     const e = ui.slots[i];
-    if (ui.slotM[i] !== x.m) {
-      ui.slotM[i] = x.m;
+    const key = x.m ? `${x.m}${x.gear ? '+' : ''}` : null;
+    if (ui.slotM[i] !== key) {
+      ui.slotM[i] = key;
       e.className = `slot ${x.m ? '' : 'empty'}`;
       e.dataset.act = x.m ? `pour:${i}` : `slot:${i}`;
       e.setAttribute('aria-label', x.m ? MACHINES[x.m].name : '空いた台');
-      e.innerHTML = x.m ? `${machineArt(x.m)}<span class="plate"><span class="need"></span>${icon('arrow', 'sm')}<span class="out">${machineOut(x.m)}</span></span><span class="spin" hidden></span>` : '<svg class="mart" viewBox="0 0 120 84"><path d="M12 60h96v14H12z" fill="#9aa5b1" class="ink"/><path d="M12 60h96v5H12z" fill="#c3ccd6"/><path d="M24 74v8M96 74v8" class="ink" stroke-width="7"/><circle cx="24" cy="68" r="3" class="ink" fill="#e2b04a"/><circle cx="96" cy="68" r="3" class="ink" fill="#e2b04a"/><path d="M34 54V16h52v38z" class="ghost"/></svg>';
+      e.innerHTML = x.m ? `${machineArt(x.m)}<span class="plate"><span class="need"></span>${icon('arrow', 'sm')}<span class="out">${machineOut(x.m, false, x.gear)}</span></span><span class="spin" hidden></span>${x.gear ? `<span class="geared">${icon('gear')}</span>` : ''}` : '<svg class="mart" viewBox="0 0 120 84"><path d="M12 60h96v14H12z" fill="#9aa5b1" class="ink"/><path d="M12 60h96v5H12z" fill="#c3ccd6"/><path d="M24 74v8M96 74v8" class="ink" stroke-width="7"/><circle cx="24" cy="68" r="3" class="ink" fill="#e2b04a"/><circle cx="96" cy="68" r="3" class="ink" fill="#e2b04a"/><path d="M34 54V16h52v38z" class="ghost"/></svg>';
     }
     if (!x.m) return;
-    const [c, need] = MACHINES[x.m].need;
-    const have = x.have % need;
-    e.querySelector('.need').innerHTML = icon(c).repeat(have) + icon(`o${c}`).repeat(need - have);
+    const m = specOf(x);
+    if (m.need) {
+      const [c, need] = m.need;
+      const have = x.have % need;
+      e.querySelector('.need').innerHTML = icon(c).repeat(have) + icon(`o${c}`).repeat(need - have);
+    } else if (m.hold) {
+      // 蓄圧タンク：入っている力。空なら、しまえる数
+      const has = COLORS.filter((c) => x.hold[c]);
+      e.classList.toggle('full', has.length > 0);
+      e.querySelector('.plate').innerHTML = has.length ? `<span class="need">${has.map((c) => `${icon(c)}<b>${x.hold[c]}</b>`).join('')}</span>` : `<span class="need">${machineOut(x.m, true, x.gear)}</span>`;
+    } else e.querySelector('.need').innerHTML = icon('sun');
     const sp = e.querySelector('.spin');
     sp.hidden = !x.spin;
     if (x.spin) { sp.innerHTML = `${icon('card')}${icon('arrow', 'sm')}${pw('f', x.spin)}`; e.classList.add('spinning'); } else e.classList.remove('spinning');
@@ -170,8 +182,12 @@ export function makePlay({ root, fx, sky, onEnd, onAct, onPile, menu }) {
     // 山
     ui.deck.querySelector('b').textContent = v.deck;
     ui.deck.classList.toggle('none', !v.deck);
-    ui.discard.querySelector('b').textContent = v.discard + v.played;
-    ui.discard.classList.toggle('none', !(v.discard + v.played));
+    ui.deck.querySelector('.refill').innerHTML = v.discard ? (L.portrait ? `＋${v.discard}` : `切れたら<b>＋${v.discard}</b>`) : '';
+    for (const [e, n] of [[ui.used, v.played], [ui.discard, v.discard]]) { e.querySelector('b').textContent = n; e.classList.toggle('none', !n); }
+    if (ui.discard.dataset.top !== String(v.top)) { ui.discard.dataset.top = v.top; ui.discard.querySelector('.top').innerHTML = v.top ? cardArt(v.top) : ''; }
+    const ex = ui.lever.querySelector('.extra');
+    ex.hidden = !v.extra;
+    ex.innerHTML = v.extra ? `${icon('card')}＋${v.extra}` : '';
     ui.removed.querySelector('b').textContent = v.removed;
     for (const [k, e] of Object.entries(ui.crates)) { e.querySelector('.cr-n').textContent = v.shelf[k]; e.classList.toggle('sold', !v.shelf[k]); }
     ui.count.innerHTML = v.count ? `${icon('card')}<b>${v.count}</b><span>枚出した</span>` : '';
@@ -191,6 +207,7 @@ export function makePlay({ root, fx, sky, onEnd, onAct, onPile, menu }) {
   const bump = (e) => { e.classList.remove('bump'); void e.offsetWidth; e.classList.add('bump'); };
 
   // ---- 手札 ----
+  let from = null;
   function syncHand(hand, now) {
     const ids = new Set(hand.map((c) => c.u));
     let added = now;
@@ -201,8 +218,8 @@ export function makePlay({ root, fx, sky, onEnd, onAct, onPile, menu }) {
       const e = el(`<button class="card ${cardClass(c.k)}" data-act="card:${c.k}" data-u="${c.u}" aria-label="${CARDS[c.k].name}">${cardFace(c.k)}</button>`);
       e.style.width = rem(L.card.w);
       e.style.height = rem(L.card.h);
-      const from = L.deck;
-      if (!now) { e.style.transform = `translate(${rem(from.x)}, ${rem(from.y)}) scale(.7) rotate(-12deg)`; e.style.opacity = '.4'; }
+      const o = from ?? L.deck;
+      if (!now) { e.style.transform = `translate(${rem(o.x)}, ${rem(o.y)}) scale(.7) rotate(-12deg)`; e.style.opacity = '.4'; }
       ui.hand.append(e);
       cards.set(c.u, e);
       dragCard(e, c);
@@ -296,6 +313,7 @@ export function makePlay({ root, fx, sky, onEnd, onAct, onPile, menu }) {
         flyOut(e.card.u, to, { ms: 230 });
         play('card', Math.min(16, v.count));
         cs.forEach((c) => fx.burst(...poolXY(c), c, 5, 0.7));
+        if (e.as && !fast()) { play('echo'); flyCard(e.as, [L.VW / 2, L.hand.y - 20], centerOf(L.pool), 420); }
         paint(v);
         await waitMs(e.give && !CARDS[e.card.k].draw ? 40 : 150);
         break;
@@ -331,7 +349,8 @@ export function makePlay({ root, fx, sky, onEnd, onAct, onPile, menu }) {
         const [x, y] = slotXY(e.at);
         chainN++;
         play('run', chainN);
-        fx.ring(x, y, MACHINES[e.m].need[0], L.slots[e.at].w * 0.72);
+        play(`m-${e.m}`);
+        fx.ring(x, y, MACHINES[e.m].need?.[0] ?? (e.m === 'wheel' ? 's' : '#3f8f88'), L.slots[e.at].w * 0.72);
         fx.puff(x + 14, y - L.slots[e.at].w * 0.3, 3);
         if (chainN > 1 && !fast()) fx.text(x, y - L.slots[e.at].w * 0.36, `${chainN}`, '#fff3a6', Math.min(34, 17 + chainN));
         paint(v);
@@ -353,11 +372,50 @@ export function makePlay({ root, fx, sky, onEnd, onAct, onPile, menu }) {
         break;
       }
       case 'make':
-        play(e.k === 'soot' ? 'soot' : 'gear');
+        play(e.k === 'soot' ? 'soot' : e.k === 'gear' ? 'gear' : 'stamp');
         flyCard(e.k, e.at == null ? [L.VW / 2, L.hand.y - 20] : slotXY(e.at), centerOf(L.discard), 520);
         paint(v);
         await waitMs(170);
         break;
+      case 'fit': {
+        const [x, y] = slotXY(e.at);
+        flyOut(e.card.u, [x, y], { scale: 0.3, ms: 260 });
+        await waitMs(240);
+        play('gear');
+        paint(v);
+        const t = ui.slots[e.at];
+        t.classList.remove('built'); void t.offsetWidth; t.classList.add('built');
+        fx.ring(x, y, '#e2b04a', L.slots[e.at].w * 0.8);
+        if (!fast()) fx.text(x, y - L.slots[e.at].w * 0.34, '強くなった', '#ffe27a', 17);
+        await waitMs(260);
+        break;
+      }
+      case 'take':
+        play('take');
+        from = L.discard;
+        paint(v);
+        from = null;
+        await waitMs(170);
+        break;
+      case 'sweep': {
+        const to = e.at == null ? [L.VW / 2, L.hand.y - 30] : slotXY(e.at);
+        play('sweep');
+        if (cards.has(e.card.u)) flyOut(e.card.u, to, { ms: 300, scale: 0.2, cls: 'burning' }); else flyCard('soot', centerOf(L.discard), to, 320);
+        await waitMs(230);
+        fx.puff(...to, 6, '110,100,115');
+        paint(v);
+        break;
+      }
+      case 'store': {
+        const to = slotXY(e.at);
+        play('store');
+        if (!fast()) COLORS.forEach((c) => { if (e.got[c]) fx.flow([poolXY(c), to], c, e.got[c], 300 * q); });
+        await waitMs(340);
+        paint(v);
+        bump(ui.slots[e.at]);
+        break;
+      }
+      case 'extra': play('pick'); paint(v); bump(ui.lever); await waitMs(90); break;
       case 'spin': paint(v); await waitMs(90); break;
       case 'twice': play('pick'); paint(v); bump(ui.twice); await waitMs(90); break;
       case 'build': {
@@ -407,6 +465,7 @@ export function makePlay({ root, fx, sky, onEnd, onAct, onPile, menu }) {
         play('lever');
         ui.lever.classList.remove('pull'); void ui.lever.offsetWidth; ui.lever.classList.add('pull');
         for (const u of [...cards.keys()]) flyOut(u, centerOf(L.discard), { scale: 0.6, ms: 300 });
+        for (let i = 0; i < Math.min(3, Number(ui.used.querySelector('b').textContent)); i++) setTimeout(() => back(centerOf(L.used), centerOf(L.discard)), i * 50);
         await waitMs(260);
         paint(v);
         break;
@@ -460,15 +519,23 @@ export function makePlay({ root, fx, sky, onEnd, onAct, onPile, menu }) {
     const ready = new Set(s.over ? [] : readySlots(s));
     const can = new Set(s.over ? [] : affordable(s));
     const t = nextTask(s);
+    const gear = armed?.k === 'gear';
+    const fits = new Set(gear ? gearSlots(s, armed.u) : []);
     ui.slots.forEach((e, i) => {
       e.classList.toggle('ready', ready.has(i) && !armed);
-      const target = armed && G.canAct(s, { a: 'play', u: armed.u, at: i });
+      const target = armed && (gear ? fits.has(i) : G.canAct(s, { a: 'play', u: armed.u, at: i }));
       e.classList.toggle('target', !!target);
+      // 歯車を持っている間は、付けた後の働きを札に出す
+      const out = e.querySelector('.out');
+      if (!out || !s.slots[i].m) return;
+      e.classList.toggle('upped', fits.has(i));
+      const h = machineOut(s.slots[i].m, false, fits.has(i) ? 1 : s.slots[i].gear);
+      if (out.dataset.h !== h) { out.dataset.h = h; out.innerHTML = h; }
     });
     for (const [k, e] of Object.entries(ui.crates)) e.classList.toggle('can', can.has(k));
     ui.shelfBtn?.classList.toggle('can', can.size > 0);
     ui.engine.classList.toggle('ready', t.key === 'go');
-    ui.engine.classList.toggle('target', armed?.k === 'gear');
+    ui.engine.classList.toggle('target', gear && G.canAct(s, { a: 'gear', u: armed.u }));
     ui.lever.classList.toggle('ready', t.key === 'end');
     ui.undo.disabled = !undo.length;
     ui.skip.hidden = !s.pend;
@@ -477,18 +544,19 @@ export function makePlay({ root, fx, sky, onEnd, onAct, onPile, menu }) {
       const c = s.hand.find((x) => x.u === Number(u));
       if (!c) continue;
       const k = CARDS[c.k];
-      const use = s.pend || k.kind === 'plan' || k.target || G.canAct(s, { a: 'play', u: c.u });
+      const use = s.pend || k.kind === 'plan' || k.target || G.canAct(s, { a: 'play', u: c.u }) || (c.k === 'gear' && canGear(c.u));
       e.classList.toggle('dull', !use);
       e.classList.toggle('armed', armed?.u === c.u);
     }
     talk();
   }
+  const canGear = (u) => G.canAct(s, { a: 'gear', u }) || gearSlots(s, u).length > 0;
   function say(html) { const b = ui.bubble.firstChild; if (b.innerHTML !== html) b.innerHTML = html; }
   function talk() {
     if (hover) { const h = describe(hover); if (h) { say(h); return; } }
     if (armed) {
       const k = CARDS[armed.k];
-      say(armed.k === 'gear' ? `<b>歯車</b>：主機関を押すと納める。もう一度札を押すと ${powers(k.give)} になる` : k.build ? `<b>${k.name}</b>：建てる台を押そう。もう一度札を押すとやめる` : `<b>${k.name}</b>：動かす機械を押そう。もう一度札を押すとやめる`);
+      say(armed.k === 'gear' ? `<b>歯車</b>：機械を押すと付いて、ずっと強くなる${st.goals.gears ? '。主機関を押すと納める' : ''}` : k.build ? `<b>${k.name}</b>：建てる台を押そう。もう一度札を押すとやめる` : `<b>${k.name}</b>：動かす機械を押そう。もう一度札を押すとやめる`);
       return;
     }
     say(`<em>${nextTask(s).text}</em>`);
@@ -499,10 +567,15 @@ export function makePlay({ root, fx, sky, onEnd, onAct, onPile, menu }) {
     if (a === 'card') return name(CARDS[x].name, cardLines(x, st.goals));
     if (a === 'buy') return name(CARDS[x].name, cardLines(x, st.goals));
     if (a === 'pour' && x === 'E') return name('主機関', [`${goalLines(s).join('、または ')}`, s.pool.f + s.pool.s + s.pool.t && !s.over ? '押すと、力だめの力を全部注ぐ' : '力は手番の終わりに抜ける']);
-    if (a === 'pour') { const m = s.slots[x]?.m; return m ? name(MACHINES[m].name, [machineLines(m)[0], s.over ? '' : previewLine(s, Number(x))]) : null; }
+    if (a === 'pour') {
+      const m = s.slots[x]?.m;
+      if (!m) return null;
+      if (armed?.k === 'gear') return name(MACHINES[m].name, [machineLines(m, s.slots[x].gear)[0], s.slots[x].gear ? '歯車はもう付いている' : gearLine(m)]);
+      return name(MACHINES[m].name, [machineLines(m, s.slots[x].gear)[0], s.over ? '' : previewLine(s, Number(x))]);
+    }
     if (a === 'slot') return name('空いた台', ['設計図の札で機械を建てられる。管の左から右へ力が流れる'.replace('左から右', L.portrait ? '上から下' : '左から右')]);
-    if (a === 'pile') return name({ deck: '山札', discard: '捨て札', removed: '抜いた札' }[x], [{ deck: '押すと中身が見える。なくなると、捨て札を混ぜて山にする', discard: '出した札も入る。山札がなくなると混ぜて戻る', removed: 'もう戻らない札。設計図・納めた歯車など' }[x]]);
-    if (a === 'end') return name('次の手番', ['手札を全部捨てて、5枚引く。力だめと主機関は空になり、機械にたまった力は残る']);
+    if (a === 'pile') return name({ deck: '山札', used: '使った札', discard: '捨て札', removed: '抜いた札' }[x], [{ deck: `押すと中身が見える。なくなると、捨て札の${s.discard.length}枚を混ぜて山にする`, used: 'この手番に出した札。手番の終わりに捨て札へ移る。それまでは引けない', discard: '山札がなくなると、混ぜて山にもどる。見えている絵は一番上の札', removed: 'もう戻らない札。設計図・使った歯車など' }[x]]);
+    if (a === 'end') return name('次の手番', [`手札を全部捨てて、${G.HAND + s.extra}枚引く。力だめと主機関は空になり、機械にたまった力は残る`]);
     if (a === 'undo') return name('1つ戻す', ['1手前に戻る。札を引いた後は戻せない']);
     return null;
   }
@@ -515,7 +588,7 @@ export function makePlay({ root, fx, sky, onEnd, onAct, onPile, menu }) {
     s = r.s;
     armed = null;
     if (G.canUndoAfter(r.ev)) undo.push(before); else undo = [];
-    note('盤', `${a.a}:${a.k ?? a.at ?? ''}${a.u ? `:${before.hand.find((c) => c.u === a.u)?.k ?? ''}` : ''}`);
+    note('盤', `${a.a === 'gear' && a.at != null ? 'fit' : a.a}:${a.k ?? a.at ?? ''}${a.u ? `:${before.hand.find((c) => c.u === a.u)?.k ?? ''}` : ''}`);
     onAct(s, a, r.ev, before);
     r.ev.forEach((e, i) => { seq++; queue.push({ ...e, seq, first: i === 0 }); });
     pump();
@@ -527,15 +600,16 @@ export function makePlay({ root, fx, sky, onEnd, onAct, onPile, menu }) {
     if (!c) return;
     if (s.pend) { commit({ a: 'burn', u }); return; }
     const k = CARDS[c.k];
-    const pick = k.build || k.target || (c.k === 'gear' && G.canAct(s, { a: 'gear', u }));
-    if (!pick || (armed?.u === u && c.k === 'gear')) { commit({ a: 'play', u }); return; }
+    const pick = k.build || k.target || c.k === 'gear';
+    if (!pick) { commit({ a: 'play', u }); return; }
     if (armed?.u === u) { armed = null; play('pick'); hints(); return; }
-    const ok = c.k === 'gear' || s.slots.some((_, at) => G.canAct(s, { a: 'play', u, at }));
-    if (!ok) { play('no'); say(k.build ? '<b>空いた台がない</b>' : '<b>動かす機械がない</b>'); return; }
+    const ok = c.k === 'gear' ? canGear(u) : s.slots.some((_, at) => G.canAct(s, { a: 'play', u, at }));
+    if (!ok) { play('no'); say(c.k === 'gear' ? '<b>付ける機械がない</b>。どの機械にも、もう歯車が付いている' : k.build ? '<b>空いた台がない</b>' : '<b>動かす機械がない</b>'); return; }
     armed = c;
     play('pick');
     hints();
   }
+  const deny = (e) => { e.classList.remove('deny'); void e.offsetWidth; e.classList.add('deny'); };
   function press(act) {
     if (s.over) return;
     rush();
@@ -543,15 +617,16 @@ export function makePlay({ root, fx, sky, onEnd, onAct, onPile, menu }) {
     if (a === 'pour' || a === 'slot') {
       const at = x === 'E' ? 'E' : Number(x);
       if (armed) {
-        if (armed.k === 'gear' && at === 'E') { commit({ a: 'gear', u: armed.u }); return; }
-        if (at !== 'E' && G.canAct(s, { a: 'play', u: armed.u, at })) { commit({ a: 'play', u: armed.u, at }); return; }
-        if (armed.k !== 'gear') { play('no'); return; }
-        armed = null;
+        const m = armed.k === 'gear' ? (at === 'E' ? { a: 'gear', u: armed.u } : { a: 'gear', u: armed.u, at }) : at === 'E' ? null : { a: 'play', u: armed.u, at };
+        if (m && G.canAct(s, m)) { commit(m); return; }
+        play('no');
+        deny(at === 'E' ? ui.engine : ui.slots[at]);
+        return;
       }
       if (a === 'slot') { play('no'); hints(); return; }
-      if (!commit({ a: 'pour', at }) && at !== 'E') { const e = ui.slots[at]; e.classList.remove('deny'); void e.offsetWidth; e.classList.add('deny'); }
+      if (!commit({ a: 'pour', at }) && at !== 'E') deny(ui.slots[at]);
     } else if (a === 'buy') {
-      if (!commit({ a: 'buy', k: x })) { const e = ui.crates[x]; e.classList.remove('deny'); void e.offsetWidth; e.classList.add('deny'); }
+      if (!commit({ a: 'buy', k: x })) deny(ui.crates[x]);
     } else if (a === 'end') commit({ a: 'end' });
     else if (a === 'skipburn') commit({ a: 'burn', u: null });
     else if (a === 'undo') {
@@ -601,7 +676,7 @@ export function makePlay({ root, fx, sky, onEnd, onAct, onPile, menu }) {
         let ok = false;
         if (s.pend) ok = up && commit({ a: 'burn', u: c.u });
         else if (over != null && over !== 'E' && G.canAct(s, { a: 'play', u: c.u, at: over }) && (k.build || k.target)) ok = commit({ a: 'play', u: c.u, at: over });
-        else if (over === 'E' && c.k === 'gear') ok = commit({ a: 'gear', u: c.u });
+        else if (over != null && c.k === 'gear') { const m = over === 'E' ? { a: 'gear', u: c.u } : { a: 'gear', u: c.u, at: over }; ok = G.canAct(s, m) && commit(m); }
         else if (up && !k.build && !k.target && G.canAct(s, { a: 'play', u: c.u })) {
           ok = commit({ a: 'play', u: c.u });
           if (ok && over != null && G.canAct(s, { a: 'pour', at: over })) commit({ a: 'pour', at: over });
@@ -649,6 +724,7 @@ export function makePlay({ root, fx, sky, onEnd, onAct, onPile, menu }) {
     // 始めの5枚を配る動きから見せる
     deal() { const v = G.view(s); for (const e of cards.values()) e.remove(); cards.clear(); v.hand = []; paint(v, true); seq++; queue.push({ e: 'draw', cards: s.hand, view: G.view(s), seq, first: true }); pump(); },
     idle: () => !pumping,
+    arm(k) { armed = s.hand.find((c) => c.k === k); hints(); }, // 確かめの場面（?test）用
     pips,
   };
 }

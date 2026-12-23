@@ -64,6 +64,50 @@ const ART = {
     <path d="M84 10h16v18H84z" fill="#f2602c" ${S}/><path d="M92 34h16v18H92z" fill="#4fb6d6" ${S}/><path d="M84 57h16v17H84z" fill="#f4c216" ${S}/>
     <g transform="translate(40 8)"><g class="a-turn"><path d="M-12 0h24M0-6V6" stroke="${INK}" stroke-width="6" stroke-linecap="round"/><path d="M-12 0h24" stroke="#d9483b" stroke-width="3" stroke-linecap="round"/></g></g>
     <circle cx="40" cy="49" r="8" fill="#26304a" ${T}/><path class="a-zap" d="M42 43l-5 7h4l-2 6" fill="none" stroke="#f4c216" stroke-width="2.200"/>`,
+  sweeper: `
+    <path d="M14 72h92v8H14z" fill="#5a6473" ${S}/>
+    <path d="M22 72V34h34v38z" fill="#b8a08a" ${S}/><path d="M22 46h34M22 58h34M34 34v12M44 46v12M32 58v14" ${T} opacity=".5"/><path d="M17 27h44v9H17z" fill="#8a6a54" ${S}/>
+    <g class="a-bob"><path d="M39 32V4" stroke="${INK}" stroke-width="6"/><path d="M39 32V4" stroke="#c98b52" stroke-width="3"/><g transform="translate(39 14)" stroke="${INK}" stroke-width="3.200" stroke-linecap="round">${Array.from({ length: 12 }, (_, i) => `<path d="M0 0V-14" transform="rotate(${i * 30})"/>`).join('')}</g><circle cx="39" cy="14" r="6" fill="#e2b04a" ${T}/></g>
+    <path d="M66 72V48h32v24z" fill="#7fb87c" ${S}/><path d="M70 52h8v16h-8z" fill="#b4dba8"/><path d="M62 48h40l-7-12H69z" fill="#4d8a5a" ${S}/>
+    <circle cx="86" cy="60" r="6" fill="#3a2328" ${T}/><path d="M56 62h10" stroke="${INK}" stroke-width="8"/><path d="M56 62h10" stroke="#9aa5b1" stroke-width="4"/>
+    <path class="a-puff" d="M84 28c3-6 10-3 7 2" fill="none" stroke="#8b8592" stroke-width="3" stroke-linecap="round"/>`,
+  whistle: `
+    <path d="M16 72h88v8H16z" fill="#8a5a3c" ${S}/>
+    <path d="M22 56h76v16H22z" fill="#f4e3c0" ${S}/><path d="M26 60h68" stroke="#fffaf0" stroke-width="3"/>
+    ${[[34, 16, 11], [58, 6, 12], [82, 22, 10]].map(([x, y, w]) => `<path d="M${x - w} 56V${y + 6}a${w} 7 0 0 1 ${w * 2} 0v${50 - y}z" fill="#e2b04a" ${S}/><path d="M${x - w + 4} 52V${y + 8}" stroke="#ffe9a8" stroke-width="4" stroke-linecap="round"/><path d="M${x - w + 2} ${y + 24}h${w * 2 - 4}l-4 8h-${w * 2 - 12}z" fill="#5a3a30" ${T}/><path d="M${x} ${y}v-3" stroke="${INK}" stroke-width="4" stroke-linecap="round"/>`).join('')}
+    <g class="a-puff" fill="#fff" ${T}><circle cx="98" cy="10" r="6"/><circle cx="107" cy="5" r="4"/><circle cx="16" cy="6" r="4.500"/></g>
+    <path d="M100 64h10v-10" fill="none" stroke="${INK}" stroke-width="6"/><path d="M100 64h10v-10" fill="none" stroke="#d9483b" stroke-width="2.600"/>`,
+  cam: `
+    <path d="M12 72h96v8H12z" fill="#6a4a5a" ${S}/>
+    <path d="M22 72V26h10v46zM88 72V26h10v46z" fill="#9aa5b1" ${S}/>
+    <path d="M22 44h76" stroke="${INK}" stroke-width="9"/><path d="M22 44h76" stroke="#c3ccd6" stroke-width="4.500"/>
+    <g transform="translate(46 44)"><g class="a-turn"><path d="M-12-6C-12-16-6-30 0-30S12-16 12-6 8 13 0 13-12 4-12-6z" fill="#e88aa0" ${S}/><path d="M-6-8c0-7 3-15 5-17" stroke="#ffc7d2" stroke-width="3.500" fill="none" stroke-linecap="round"/><circle r="5" fill="#fff3da" ${T}/></g></g>
+    <g transform="translate(74 44) rotate(180)"><g class="a-turn"><path d="M-12-6C-12-16-6-30 0-30S12-16 12-6 8 13 0 13-12 4-12-6z" fill="#b8586e" ${S}/><path d="M-6-8c0-7 3-15 5-17" stroke="#e88aa0" stroke-width="3.500" fill="none" stroke-linecap="round"/><circle r="5" fill="#fff3da" ${T}/></g></g>
+    <g class="a-bob"><path d="M36 4h48v8H36z" fill="#e2b04a" ${S}/><path d="M46 12v5M74 12v5" stroke="${INK}" stroke-width="5"/></g>`,
+  sorter: `
+    <path d="M12 72h96v8H12z" fill="#4d6a50" ${S}/>
+    <path d="M18 72V30h40v42z" fill="#8ec96b" ${S}/><path d="M22 34h8v34h-8z" fill="#c4e6a4"/>
+    <path d="M34 36h20v8H34zM34 48h20v8H34zM34 60h20v8H34z" fill="#2f4a3a" ${T}/><path d="M37 34l12-4 2 7M37 47l13-3 2 6" fill="#fffaf0" ${T}/>
+    <path d="M64 72 70 58h34l4 14z" fill="#c98b52" ${S}/><path d="M72 58 78 40h18l4 18z" fill="#fffaf0" ${T}/><path d="M80 46h13M79 51h15" stroke="#2f8f8b" stroke-width="2.200"/>
+    <path d="M38 30V12h46" fill="none" stroke="${INK}" stroke-width="8" stroke-linejoin="round"/><path d="M38 30V12h46" fill="none" stroke="#e2b04a" stroke-width="4" stroke-linejoin="round"/>
+    <g class="a-bob"><path d="M86 12v12" stroke="${INK}" stroke-width="3.500"/><path d="M76 34c0-8 4-11 10-11s10 3 10 11l-5-3c0-3-2-4-5-4s-5 1-5 4z" fill="#d9483b" ${S}/></g><circle cx="38" cy="12" r="5" fill="#fff3da" ${T}/>`,
+  copier: `
+    <path d="M14 72h92v8H14z" fill="#5c4a72" ${S}/>
+    <path d="M22 72V14h12v58zM86 72V14h12v58z" fill="#a77fc4" ${S}/><path d="M25 20h3v48h-3zM89 20h3v48h-3z" fill="#d9c2ee"/><path d="M16 6h88v12H16z" fill="#8f5bb0" ${S}/>
+    <path d="M56 18h8v20h-8z" fill="#c3ccd6" ${S}/><path d="M56 23h8M56 28h8M56 33h8" ${T}/>
+    <g class="a-bob"><path d="M38 36h44v10H38z" fill="#e2b04a" ${S}/><path d="M42 46h36v4H42z" fill="#5a3a30" ${T}/></g>
+    <path d="M34 62h52v10H34z" fill="#c98b52" ${S}/><path d="M44 56h16v7H44z" fill="#fffaf0" ${T}/><path d="M62 56h16v7H62z" fill="#d9c2ee" ${T}/>
+    <g transform="translate(60 10)"><g class="a-turn"><path d="M-16 0h32" stroke="${INK}" stroke-width="6" stroke-linecap="round"/><path d="M-16 0h32" stroke="#c3ccd6" stroke-width="3" stroke-linecap="round"/><circle cx="-17" r="4" fill="#d9483b" ${T}/><circle cx="17" r="4" fill="#d9483b" ${T}/></g></g>`,
+  wheel: `
+    <path d="M20 72h80v8H20z" fill="#5a6473" ${S}/>
+    <path d="M44 72 50 34h20l6 38z" fill="#fff6e0" ${S}/><path d="M50 40h5l-3 28h-4z" fill="#fff"/><path d="M54 72V60a6 6 0 0 1 12 0v12z" fill="#8a5a3c" ${T}/><path d="M46 38c2-12 26-12 28 0z" fill="#2f9a91" ${S}/>
+    <g transform="translate(60 36)"><g class="a-turn">${[0, 90, 180, 270].map((a) => `<g transform="rotate(${a})"><path d="M0 0V-34" stroke="${INK}" stroke-width="4"/><path d="M2-8h12l3-25H2z" fill="#cfeef8" ${T}/><path d="M2-16h13M2-24h14M8-8v-25" stroke="#4fb6d6" stroke-width="1.500"/></g>`).join('')}</g><circle r="6" fill="#e2b04a" ${T}/></g>`,
+  tank: `
+    <path d="M20 72h16v9H20zM84 72h16v9H84z" fill="#4b3b42" ${S}/>
+    <rect x="10" y="26" width="100" height="46" rx="23" fill="#3f8f88" ${S}/><path d="M26 33c-6 4-8 9-8 15" stroke="#8fd0c8" stroke-width="5" stroke-linecap="round" fill="none"/>
+    <path d="M34 26v46M86 26v46" stroke="${INK}" stroke-width="7"/><path d="M34 26v46M86 26v46" stroke="#e2b04a" stroke-width="3.500"/>
+    <circle cx="60" cy="49" r="17" fill="#fffaf0" ${S}/><path d="M48 55a13 13 0 0 1 24 0" fill="none" stroke="#e6d9c0" stroke-width="4"/><path d="M48 52a13 13 0 0 1 6-12" fill="none" stroke="#4fb6d6" stroke-width="4"/><path d="M66 40a13 13 0 0 1 6 12" fill="none" stroke="#f2602c" stroke-width="4"/><path class="a-needle" d="M60 51l7-9" stroke="${INK}" stroke-width="3" stroke-linecap="round"/><circle cx="60" cy="51" r="3" fill="#d9483b" ${T}/>
+    <path d="M54 26V14h12v12z" fill="#9aa5b1" ${S}/><g transform="translate(60 11)"><g class="a-turn"><path d="M-15 0h30M0-6V6" stroke="${INK}" stroke-width="6.500" stroke-linecap="round"/><path d="M-15 0h30" stroke="#d9483b" stroke-width="3.200" stroke-linecap="round"/></g></g>`,
   scrap: `
     <path d="M18 71h84v8H18z" fill="#5a6473" ${S}/>
     <path d="M34 71V40c0-10 10-14 26-14s26 4 26 14v31z" fill="#8d8f6a" ${S}/><path d="M40 68V42c0-7 5-10 12-11v37z" fill="#b3b58a"/>

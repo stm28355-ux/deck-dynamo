@@ -37,7 +37,7 @@ async function part(name, run, [width, height] = [1366, 657]) {
     return true;
   };
   const key = (k) => p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code: k, windowsVirtualKeyCode: 27 });
-  const st = () => ev('(() => { const s = window.__board.state; return s && { turn: s.turn, hand: s.hand.map((c) => c.k), pool: s.pool, eng: s.eng, over: s.over, count: s.count, disc: s.discard.length, gears: s.gears, ms: s.slots.map((x) => x.m) }; })()');
+  const st = () => ev('(() => { const s = window.__board.state; return s && { turn: s.turn, hand: s.hand.map((c) => c.k), pool: s.pool, eng: s.eng, over: s.over, count: s.count, disc: s.discard.length, used: s.played.length, geared: s.slots.map((x) => x.gear), stage: s.stage, gears: s.gears, ms: s.slots.map((x) => x.m) }; })()');
   const idle = async () => { for (let i = 0; i < 300 && !(await ev('window.__board.idle()')); i++) await sleep(20); await sleep(250); };
 
   const box = (q) => ev(`(() => { const b = document.querySelector('${q}').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()`);
@@ -47,10 +47,14 @@ async function part(name, run, [width, height] = [1366, 657]) {
   for (const [n, v] of log) if (v === undefined) console.log(`  ${n}`); else ok(n, v);
 }
 
-const startAndUndo = async ({ ev, open, mouse, st, idle, ok }) => {
+const startAndUndo = async ({ ev, open, has, mouse, st, idle, ok }) => {
   // 航路図 → 出発
   await open('?test');
-  ok('航路図に島が3つ', (await ev('document.querySelectorAll(".isle").length')) === 3);
+  ok('航路図に島が8つ、始めは1つだけ開いている', (await ev('document.querySelectorAll(".isle").length')) === 8 && (await ev('document.querySelectorAll(".isle:not(.locked)").length')) === 1);
+  await mouse('.isle.locked');
+  ok('閉じた島は、何を起動すると開くかを言う', (await has('.toast:not([hidden])')) && (await has('.map')));
+  await mouse('.compass');
+  ok('自由な遊びも、まだ開かない', !(await has('.dlg')));
   await mouse('.isle');
   await idle();
   const s0 = await st();
@@ -115,6 +119,21 @@ const dragAndDialogs = async ({ p, ev, open, has, mouse, key, st, idle, box, ok 
   await idle();
   await drag('[data-act="card:gear"]', '.engine');
   ok('歯車を引っぱって納められる', (await st()).gears === 3);
+  await open('?test=play');
+  await drag('[data-act="card:gear"]', '[data-act="pour:3"]');
+  ok('歯車を引っぱって機械に付けられる', (await st()).geared[3] === 1 && (await st()).gears === 2);
+  await idle();
+  ok('歯車の印が出る', (await ev('document.querySelectorAll(".geared").length')) === 2);
+  await open('?test=play');
+  await mouse('[data-act="card:gear"]');
+  await mouse('[data-act="pour:0"]');
+  ok('もう付いている機械には付かず、手に持ったまま', (await st()).hand.includes('gear') && (await has('.card.armed')));
+  await mouse('[data-act="pour:5"]');
+  ok('歯車は、押して、押して付けられる', (await st()).geared[5] === 1);
+  await idle();
+  ok('使った札と捨て札は、別に数える', (await ev('[document.querySelector(".pile.used b").textContent, document.querySelector(".pile.disc b").textContent].join()')) === [(await st()).used, (await st()).disc].join());
+  await mouse('[data-act="pour:6"]');
+  ok('蓄圧タンクは、押すと空になる', !(await ev('window.__board.state.slots[6].hold.f + window.__board.state.slots[6].hold.s')));
   await idle();
   const n0 = (await st()).pool.f;
   await drag('[data-act="card:coal"]', '[data-act="pour:0"]');
@@ -167,9 +186,36 @@ const winAndNext = async ({ ev, open, has, mouse, st, idle, ok }) => {
   ok('最後の航路では「次の航路へ」を出さない', !(await has('.b-btns [data-act^="stage:"]')));
   await open('?test=win');
   await sleep(900);
+  ok('初めて起動すると、仲間が乗る', await has('.joined .crew'));
   await mouse('.b-btns [data-act^="stage:"]');
   await idle();
-  ok('次の航路へ進む', (await ev('document.body.dataset.screen')) === '航路:夕焼けの関所' && !(await has('.banner')) && (await st()).turn === 1);
+  ok('次の航路へ進む', (await ev('document.body.dataset.screen')) === '航路:風車の丘' && !(await has('.banner')) && (await st()).turn === 1);
+};
+
+// 自由な遊び：えらぶ・混ぜ直す・出る
+const freePlay = async ({ ev, open, has, mouse, st, idle, ok }) => {
+  await open('?test=mapwon');
+  await mouse('.compass');
+  ok('全部起動すると、自由な遊びが開く', await has('.dlg[data-kind=free]'));
+  await mouse('[data-act="fr-board:gate"]');
+  await mouse('[data-act="fr-pace:fast"]');
+  const shelf = () => ev('[...document.querySelectorAll(".fr-crate")].map((e) => e.dataset.act).join()');
+  const a = await shelf();
+  await mouse('[data-act=fr-mix]');
+  ok('混ぜ直すと、荷棚が変わる', a !== (await shelf()));
+  const code = await ev('document.querySelector("[data-code]").value');
+  await mouse('[data-act=fr-start]');
+  await idle();
+  ok('えらんだ盤・番号・速さで出る', (await st()).stage === `free:gate:${code}:fast`);
+  await open('?test=freewin');
+  await sleep(900);
+  await mouse('[data-act=free-next]');
+  await idle();
+  ok('混ぜ直して、続けて出られる', (await st()).stage.startsWith('free:rows:') && (await st()).turn === 1);
+  await open('?test=ending');
+  await sleep(900);
+  await mouse('.banner [data-act=free]');
+  ok('締めの場面から、自由な遊びへ行ける', await has('.dlg[data-kind=free]'));
 };
 
 // スマホの大きさ：荷棚は引き出し
@@ -193,7 +239,7 @@ const phone = async ({ ev, open, has, mouse, st, idle, ok }) => {
 };
 
 try {
-  await Promise.all([part('始める・戻す', startAndUndo), part('起動・次の航路', winAndNext), part('スマホ', phone, [375, 812]), part('終わりまで', playThrough), part('引っぱる・窓', dragAndDialogs), part('続きから・やめる', saveAndQuit)]);
+  await Promise.all([part('始める・戻す', startAndUndo), part('起動・次の航路', winAndNext), part('スマホ', phone, [375, 812]), part('終わりまで', playThrough), part('引っぱる・窓', dragAndDialogs), part('続きから・やめる', saveAndQuit), part('自由な遊び', freePlay)]);
   ok(`エラー 0（${errors.length}）`, !errors.length);
   if (errors.length) console.log(errors.slice(0, 5).join('\n'));
 } finally { clearTimeout(stop); await conn.close(); server.close(); }

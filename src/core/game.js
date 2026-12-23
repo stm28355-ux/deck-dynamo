@@ -4,10 +4,10 @@
 // 1手番の形：手札を出す → 力だめに力が入る → 機械に注ぐ／荷棚の札を取る → 機械が動く → 管の先へ流れて次の機械が動く。
 // 機械が出した力は、管を下手へ流れるだけで力だめには戻らない。管は輪にならないので、1回の連鎖は必ず終わる。
 import { rand } from './rng.js';
-import { CARDS, COLORS, MACHINES } from './content.js';
-import { stageOf } from './stages.js';
+import { CARDS, COLORS, specOf } from './content.js';
+import { feeders, stageOf } from './stages.js';
 
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 export const HAND = 5;
 
 // 遊びの区切りは手番。記録の区切りの時間と、単調さの測りに使う
@@ -16,9 +16,12 @@ export const segmentOf = (s) => s.turn - 1;
 export const isOver = (s) => !!s.over;
 
 const zero = () => ({ f: 0, s: 0, t: 0 });
+const sum = (o) => o.f + o.s + o.t;
+const newSlot = (m) => ({ m, have: 0, runs: 0, spin: 0, gear: 0, hold: zero() });
+const copySlot = (x) => ({ ...x, hold: { ...x.hold } });
 const clone = (s) => ({
   ...s, deck: [...s.deck], hand: [...s.hand], played: [...s.played], discard: [...s.discard], removed: [...s.removed],
-  pool: { ...s.pool }, eng: { ...s.eng }, slots: s.slots.map((x) => ({ ...x })), shelf: { ...s.shelf },
+  pool: { ...s.pool }, eng: { ...s.eng }, slots: s.slots.map(copySlot), shelf: { ...s.shelf },
   q: [...s.q], stats: { ...s.stats },
 });
 
@@ -29,20 +32,23 @@ export function newGame(stageId, seed = 1) {
     v: SAVE_VERSION, stage: stageId, seed, turn: 1, over: null, won: null,
     deck: [], hand: [], played: [], discard: st.deck.map((k) => ({ u: u++, k })), removed: [],
     pool: zero(), eng: zero(), gears: 0,
-    slots: st.slots.map((x) => ({ m: x.m, have: 0, runs: 0, spin: 0 })),
-    shelf: { ...st.shelf }, twice: 0, count: 0, chain: 0, pend: null, q: [], nextU: 0,
+    slots: st.slots.map((x) => newSlot(x.m)),
+    shelf: { ...st.shelf }, twice: 0, count: 0, chain: 0, last: null, extra: 0, pend: null, q: [], nextU: 0,
     stats: { plays: 0, runs: 0, bestPlays: 0, bestChain: 0, bestFire: 0, turnRuns: 0 },
   };
   s.nextU = u;
   draw(s, HAND, []);
+  // 始めの手番にも、風車は回る（山札を引く機械へつながっていれば、手札が増えて始まる）
+  dawn(s, null);
+  run(s, null);
   return s;
 }
 
 // ---- 起きたことの記録：その時の見える物の写しを付ける（画面が1つずつ見せるため） ----
 export const view = (s) => ({
   turn: s.turn, over: s.over, shelf: { ...s.shelf }, played: s.played.length, pend: s.pend,
-  pool: { ...s.pool }, eng: { ...s.eng }, gears: s.gears, twice: s.twice, count: s.count,
-  slots: s.slots.map((x) => ({ ...x })), deck: s.deck.length, discard: s.discard.length, removed: s.removed.length,
+  pool: { ...s.pool }, eng: { ...s.eng }, gears: s.gears, twice: s.twice, count: s.count, last: s.last, extra: s.extra,
+  slots: s.slots.map(copySlot), top: s.discard.at(-1)?.k ?? null, deck: s.deck.length, discard: s.discard.length, removed: s.removed.length,
   hand: s.hand.map((c) => ({ ...c })),
 });
 const push = (s, ev, e) => { if (ev) ev.push({ ...e, view: view(s) }); };
@@ -98,17 +104,40 @@ export const goalDone = (s) => {
 };
 
 // ---- 流れ ----
-// q の1つ：{ from: 台, c, n, d: 連鎖の深さ } 台 from の先へ流す
-export const accepts = (slot, c) => !!slot.m && MACHINES[slot.m].need[0] === c;
+// q の1つ：{ from: 台, c, n, d: 連鎖の深さ, skip } 台 from の先へ流す。skip は素通りする台（カムがもう一度動かした機械の力は、そのカムに入らない）
+// 今、その機械に働く相手があるか（ないときは力を受け取らず、管を素通りさせる。無駄に消えないように）
+export function useful(s, i) {
+  const m = specOf(s.slots[i]);
+  if (m.sweep) return hasSoot(s);
+  if (m.take) return s.discard.some((c) => c.k !== 'soot');
+  if (m.copy) return !!s.last;
+  if (m.again) return feeders(stageOf(s.stage), i).some((k) => canRun(s, k));
+  if (m.burn) return s.hand.length > 0;
+  return true;
+}
+const canRun = (s, k) => !!s.slots[k].m && (!specOf(s.slots[k]).hold || sum(s.slots[k].hold) > 0) && useful(s, k);
+export const accepts = (s, i, c) => { const x = s.slots[i]; return !!x.m && specOf(x).need?.[0] === c && useful(s, i); };
+const PILES = ['discard', 'deck', 'hand', 'played'];
+export const hasSoot = (s) => PILES.some((p) => s[p].some((c) => c.k === 'soot'));
+function dropSoot(s) {
+  for (const p of PILES) {
+    const i = s[p].findLastIndex((c) => c.k === 'soot');
+    if (i >= 0) { const [c] = s[p].splice(i, 1); s.removed.push(c); return c; }
+  }
+  return null;
+}
 
+const MAX_STEPS = 600; // 念のための止め（ふつうの組み方では届かない）
 function run(s, ev) {
   const st = stageOf(s.stage);
+  let steps = 0;
   while (s.q.length && !s.pend) {
+    if (steps++ > MAX_STEPS) { s.q = []; break; }
     const x = s.q.shift();
-    if (x.run) { runMachine(s, x.at, x.d, ev); continue; }
+    if (x.run) { runMachine(s, x.at, x.d, ev, { pay: x.pay }); continue; }
     const path = [];
     let k = st.slots[x.from].to;
-    while (k !== 'E' && !accepts(s.slots[k], x.c)) { path.push(k); k = st.slots[k].to; }
+    while (k !== 'E' && (k === x.skip || !accepts(s, k, x.c))) { path.push(k); k = st.slots[k].to; }
     path.push(k);
     if (k === 'E') {
       const ok = engineTakes(s, x.c);
@@ -134,32 +163,57 @@ function run(s, ev) {
 // たまった分だけ動く予定を、列の先頭に入れる（深い方を先に片づけると、目で追いやすい）
 function settle(s, i, d) {
   const slot = s.slots[i];
-  const need = MACHINES[slot.m].need[1];
+  const need = specOf(slot).need[1];
   const n = Math.floor(slot.have / need);
   const list = [];
-  for (let j = 0; j < n; j++) list.push({ run: true, at: i, d, pay: need });
+  for (let j = 0; j < n; j++) { slot.have -= need; list.push({ run: true, at: i, d, pay: need }); }
   s.q.unshift(...list);
 }
 
-function runMachine(s, i, d, ev, free = false) {
+// 機械を1回動かす。pay は払い済みの力（働く相手がなくなっていたら、たまった分に戻す）
+function runMachine(s, i, d, ev, { pay = 0, skip = null } = {}) {
   const slot = s.slots[i];
-  const m = MACHINES[slot.m];
-  if (!free) slot.have -= m.need[1];
+  const m = specOf(slot);
+  if (!canRun(s, i)) { slot.have += pay; return; }
   const times = s.twice > 0 ? 2 : 1;
   if (times === 2) s.twice--;
+  const held = { ...slot.hold };
   for (let t = 0; t < times; t++) {
     slot.runs++;
     s.stats.runs++;
     s.stats.turnRuns++;
     s.chain = Math.max(s.chain, d);
     push(s, ev, { e: 'run', at: i, m: slot.m, d, again: t > 0 });
+    const flow = (c, n) => { if (n > 0) s.q.push({ from: i, c, n, d, skip }); };
     if (m.soot) for (let k = 0; k < m.soot; k++) { addCard(s, 'soot'); push(s, ev, { e: 'make', at: i, k: 'soot' }); }
     if (m.make) { addCard(s, m.make); push(s, ev, { e: 'make', at: i, k: m.make }); }
+    if (m.copy && s.last) for (let k = 0; k < m.copy; k++) { addCard(s, s.last); push(s, ev, { e: 'make', at: i, k: s.last }); }
+    if (m.take) for (let k = 0; k < m.take; k++) takeTop(s, i, ev);
     if (m.spin) { slot.spin += m.spin[1]; push(s, ev, { e: 'spin', at: i }); }
     if (m.draw) draw(s, m.draw, ev);
-    for (const [c, n] of m.out ?? []) s.q.push({ from: i, c, n, d });
-    if (m.burn && s.hand.length) s.pend = { kind: 'burn', at: i, d, left: (s.pend?.left ?? 0) + 1 };
+    if (m.hold) { slot.hold = zero(); for (const c of COLORS) flow(c, held[c]); }
+    if (m.dawn) flow(...m.dawn);
+    if (m.kinds) flow(m.kinds[0], m.kinds[1] * kindsRun(s));
+    if (m.sweep) { const c = dropSoot(s); if (c) { push(s, ev, { e: 'sweep', at: i, card: c }); flow(...m.sweep); } }
+    for (const [c, n] of m.out ?? []) flow(c, n);
+    // カム：すぐ手前の機械を、力なしでもう1回
+    if (m.again) for (const k of feeders(stageOf(s.stage), i)) if (canRun(s, k)) runMachine(s, k, d + 1, ev, { skip: i });
+    if (m.burn && s.hand.length) s.pend = { kind: 'burn', at: i, d, skip, left: (s.pend?.left ?? 0) + 1 };
   }
+}
+// この手番に動いた機械の種類の数（汽笛・手引書）
+export const kindsRun = (s) => new Set(s.slots.filter((x) => x.m && x.runs).map((x) => x.m)).size;
+// 捨て札の一番上（すすは飛ばす）を手札へ
+function takeTop(s, at, ev) {
+  const i = s.discard.findLastIndex((c) => c.k !== 'soot');
+  if (i < 0) return;
+  const [c] = s.discard.splice(i, 1);
+  s.hand.push(c);
+  push(s, ev, { e: 'take', at, card: c });
+}
+// 夜明け：風車が回る
+function dawn(s, ev) {
+  s.slots.forEach((x, i) => { if (x.m && specOf(x).dawn) runMachine(s, i, 1, ev); });
 }
 
 // ---- できること ----
@@ -176,16 +230,20 @@ export function canAct(s, a) {
   if (a.a === 'pour') {
     if (a.at === 'E') return COLORS.some((c) => s.pool[c] > 0 && engineTakes(s, c));
     const x = s.slots[a.at];
-    return !!x?.m && s.pool[MACHINES[x.m].need[0]] > 0;
+    if (!x?.m) return false;
+    const m = specOf(x);
+    if (m.hold) return sum(x.hold) > 0;
+    return !!m.need && s.pool[m.need[0]] > 0 && useful(s, a.at);
   }
   const c = s.hand.find((x) => x.u === a.u);
   if (!c) return false;
   const k = CARDS[c.k];
-  if (a.a === 'gear') return c.k === 'gear' && !!goalsOf(s).gears;
+  if (a.a === 'gear') return c.k === 'gear' && (a.at == null ? !!goalsOf(s).gears : !!s.slots[a.at]?.m && !s.slots[a.at].gear);
   if (a.a !== 'play') return false;
-  if (k.kind === 'soot') return false;
+  if (k.kind === 'soot' || k.kind === 'part') return false;
+  if (k.echo) return !!s.last;
   if (k.kind === 'plan') return a.at != null && !!s.slots[a.at] && !s.slots[a.at].m;
-  if (k.target === 'fire') return a.at != null && !!s.slots[a.at]?.m;
+  if (k.target === 'fire') return a.at != null && !!s.slots[a.at]?.m && canRun(s, a.at);
   return true;
 }
 
@@ -199,9 +257,14 @@ export function act(s0, a, log = true) {
     const i = s.hand.findIndex((c) => c.u === a.u);
     const [c] = s.hand.splice(i, 1);
     s.removed.push(c);
-    s.gears++;
-    push(s, ev, { e: 'gear', card: c });
-    draw(s, 1, ev);
+    if (a.at == null) {
+      s.gears++;
+      push(s, ev, { e: 'gear', card: c });
+      draw(s, 1, ev);
+    } else {
+      s.slots[a.at].gear = 1;
+      push(s, ev, { e: 'fit', card: c, at: a.at });
+    }
   } else if (a.a === 'pour') pour(s, a.at, ev);
   else if (a.a === 'buy') {
     const cost = costOf(a.k);
@@ -223,20 +286,33 @@ function playCard(s, a, ev) {
   s.stats.plays++;
   if (k.kind === 'plan') {
     s.removed.push(card);
-    s.slots[a.at] = { m: k.build, have: 0, runs: 0, spin: 0 };
+    s.slots[a.at] = newSlot(k.build);
     push(s, ev, { e: 'build', at: a.at, card, m: k.build });
   } else {
     s.played.push(card);
-    if (k.give) for (const c of COLORS) s.pool[c] += k.give[c] ?? 0;
-    if (k.per) s.pool[k.per[0]] += Math.floor(s.count / k.per[1]);
-    push(s, ev, { e: 'play', card, give: k.per ? { [k.per[0]]: Math.floor(s.count / k.per[1]) } : k.give ?? null, at: a.at });
+    // こだまは、直前に出した札と同じ働きをする
+    effect(s, k.echo ? s.last : card.k, card, a.at, ev);
+    if (!k.echo) s.last = card.k;
   }
-  if (k.soot) for (let j = 0; j < k.soot; j++) { addCard(s, 'soot'); push(s, ev, { e: 'make', at: null, k: 'soot' }); }
-  if (k.twice) { s.twice += k.twice; push(s, ev, { e: 'twice' }); }
-  if (k.draw) draw(s, k.draw, ev);
   // はずみ車：札を出すたびに、先へ流れる
   s.slots.forEach((x, at) => { if (x.spin) s.q.push({ from: at, c: 'f', n: x.spin, d: 1 }); });
-  if (k.target === 'fire') runMachine(s, a.at, 1, ev, true);
+}
+
+// 札 kind の働き。油さしをこだまで返す時は、同じ機械がもう一度動く
+function effect(s, kind, card, at, ev) {
+  const k = CARDS[kind];
+  const give = k.per ? { [k.per[0]]: Math.floor(s.count / k.per[1]) } : k.give ?? null;
+  if (give) for (const c of COLORS) s.pool[c] += give[c] ?? 0;
+  if (k.target) s.aim = at ?? s.aim;
+  push(s, ev, { e: 'play', card, give, at, as: kind === card.k ? null : kind });
+  if (k.soot) for (let j = 0; j < k.soot; j++) { addCard(s, 'soot'); push(s, ev, { e: 'make', at: null, k: 'soot' }); }
+  if (k.twice) { s.twice += k.twice; push(s, ev, { e: 'twice' }); }
+  if (k.next) { s.extra += k.next; push(s, ev, { e: 'extra' }); }
+  let n = k.draw ?? 0;
+  if (k.broom) for (let c = dropSoot(s); c; c = dropSoot(s)) { n++; push(s, ev, { e: 'sweep', at: null, card: c }); }
+  if (k.drawKinds) n += Math.min(k.drawKinds, kindsRun(s));
+  if (n) draw(s, n, ev);
+  if (k.target && s.aim != null) runMachine(s, s.aim, 1, ev);
   if (k.scrap && s.hand.length) s.pend = { kind: 'burn', at: null, give: k.scrap, d: 0, left: 1 };
 }
 
@@ -252,7 +328,8 @@ function pour(s, at, ev) {
     return;
   }
   const slot = s.slots[at];
-  const [c, need] = MACHINES[slot.m].need;
+  if (specOf(slot).hold) { runMachine(s, at, 1, ev); return; }
+  const [c, need] = specOf(slot).need;
   const n = Math.min(s.pool[c], need - (slot.have % need)); // 1回動く分だけ
   s.pool[c] -= n;
   slot.have += n;
@@ -271,9 +348,9 @@ function burn(s, u, ev) {
     push(s, ev, { e: 'burn', card, at: p.at });
     if (p.at == null) for (const c of COLORS) s.pool[c] += p.give[c] ?? 0;
     else {
-      const m = MACHINES[s.slots[p.at].m];
+      const m = specOf(s.slots[p.at]);
       const [c, n] = card.k === 'soot' ? m.burnSoot : m.burn;
-      s.q.unshift({ from: p.at, c, n, d: p.d });
+      s.q.unshift({ from: p.at, c, n, d: p.d, skip: p.skip });
     }
   } else push(s, ev, { e: 'skip' });
   if (left > 0 && s.hand.length) s.pend = { ...p, left };
@@ -287,6 +364,14 @@ function tally(s) {
 
 function endTurn(s, ev) {
   tally(s);
+  // 蓄圧タンク：余った力をしまう
+  s.slots.forEach((x, at) => {
+    if (!x.m || !specOf(x).hold) return;
+    let room = specOf(x).hold - sum(x.hold);
+    const got = zero();
+    for (const c of COLORS) { const n = Math.min(room, s.pool[c]); got[c] = n; x.hold[c] += n; s.pool[c] -= n; room -= n; }
+    if (sum(got)) push(s, ev, { e: 'store', at, got });
+  });
   s.discard.push(...s.played, ...s.hand);
   s.played = [];
   s.hand = [];
@@ -295,6 +380,7 @@ function endTurn(s, ev) {
   s.twice = 0;
   s.count = 0;
   s.chain = 0;
+  s.last = null;
   s.stats.turnRuns = 0;
   for (const x of s.slots) { x.spin = 0; x.runs = 0; }
   push(s, ev, { e: 'end' });
@@ -305,7 +391,10 @@ function endTurn(s, ev) {
   }
   s.turn++;
   push(s, ev, { e: 'turn' });
-  draw(s, HAND, ev);
+  const n = HAND + s.extra;
+  s.extra = 0;
+  draw(s, n, ev);
+  dawn(s, ev);
 }
 
 // 札を引いた・混ぜた手は戻せない（引き直しで運を消せないように）

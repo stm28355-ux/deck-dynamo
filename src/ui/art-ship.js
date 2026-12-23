@@ -88,7 +88,7 @@ export function engineSvg(goals, L) {
     const tw = p ? 28 : 40;
     const th = p ? 46 : 58;
     const tx = p ? 112 : 34;
-    const ty = p ? 14 : 168;
+    const ty = p ? 14 : has.gears ? 160 : 168;
     const gap = p ? 41 : 58;
     ['f', 's', 't'].forEach((c, i) => {
       const x = tx + i * gap;
@@ -102,11 +102,16 @@ export function engineSvg(goals, L) {
   if (has.gears) {
     const n = goals.gears;
     const y0 = p ? 30 : 270;
-    const x0 = p ? 252 : 112 - ((n - 1) * 29) / 2;
+    const per = p ? (n > 6 ? 5 : 3) : n > 6 ? Math.ceil(n / 2) : n;
+    const two = n > per;
     for (let i = 0; i < n; i++) {
-      const x = p ? x0 + (i % 3) * 30 : x0 + i * 29;
-      const y = p ? y0 + Math.floor(i / 3) * 36 : y0;
-      g += `<circle cx="${x}" cy="${y}" r="13" fill="#1f3a4a" ${T}/><g data-socket="${i}" transform="translate(${x - 14} ${y - 14})" opacity="0"><use href="#i-gear" width="28" height="28"/></g><path d="M${x - 5} ${y}h10M${x} ${y - 5}v10" stroke="#76a7c0" stroke-width="2" data-hole="${i}"/>`;
+      const row = Math.floor(i / per);
+      const inRow = row ? n - per : per;
+      const x = p ? (n > 6 ? 244 + (i % per) * 19 : 252 + (i % 3) * 30) : 112 - ((inRow - 1) * 33) / 2 + (i % per) * 33;
+      const y = p ? y0 + row * 36 : two ? 260 + row * 29 : y0;
+      const r = p && n > 6 ? 9 : 13;
+      const q = r + 1;
+      g += `<circle cx="${x}" cy="${y}" r="${r}" fill="#1f3a4a" ${T}/><g data-socket="${i}" transform="translate(${x - q} ${y - q})" opacity="0"><use href="#i-gear" width="${q * 2}" height="${q * 2}"/></g><path d="M${x - r * 0.4} ${y}h${r * 0.8}M${x} ${y - r * 0.4}v${r * 0.8}" stroke="#76a7c0" stroke-width="2" data-hole="${i}"/>`;
     }
   }
   if (only && !p) g += `<path d="M44 246h136v26H44z" fill="#1f3a4a" ${T}/><g class="glowrow">${[0, 1, 2, 3].map((i) => `<circle cx="${64 + i * 32}" cy="259" r="7" fill="#e2b04a" ${T}/>`).join('')}</g>`;
@@ -151,11 +156,38 @@ export const ISLAND = {
     <path d="M24 86 34 22l16-10 8 26-4 48z" fill="#a9a5c4" ${S}/><path d="M34 22l6 24-4 40" ${T} fill="none" opacity=".4"/><path d="M92 86l-2-52 14-18 14 14 6 56z" fill="#a9a5c4" ${S}/><path d="M104 16l2 34 6 36" ${T} fill="none" opacity=".4"/>
     <path d="M52 50c12 12 26 12 40 0" fill="none" stroke="${INK}" stroke-width="3"/><path d="M52 58c12 12 26 12 40 0M58 54v9M66 58v10M76 59v9M84 55v8" ${T} fill="none"/><path d="M34 22c-4 0-8 3-10 6M104 16l12-6v10z" fill="#f2602c" ${T}/>
     <path d="M60 84a7 7 0 0 1 2-13 9 9 0 0 1 17-2 8 8 0 0 1 5 15z" fill="#fff" ${T}/></svg>`,
+  bell: `<svg viewBox="0 0 150 160">${rock('#a08a70')}${grass}
+    <path d="M48 84 54 26h42l6 58z" fill="#e6d3ae" ${S}/><path d="M54 26h42l1 9H53z" fill="#c9a878" ${T}/><path d="M46 28 75 2l29 26z" fill="#4a6fa8" ${S}/><path d="M75 2v-6" ${S}/><circle cx="75" cy="-6" r="3" fill="#e2b04a" ${T}/>
+    <path d="M61 40a14 14 0 0 1 28 0v18H61z" fill="#4a3a48" ${T}/><g transform="translate(75 36)"><g class="a-swing"><path d="M0 0v3M-9 18c0-9 2-15 9-15s9 6 9 15z" fill="#f4c216" ${S}/><circle cy="20" r="3" fill="#e2b04a" ${T}/></g></g>
+    <path d="M69 84V70a6 6 0 0 1 12 0v14z" fill="#7a4e34" ${T}/><path d="M56 62h7M88 66h8M57 74h8M90 76h7" stroke="#c9a878" stroke-width="3"/>
+    <circle cx="30" cy="78" r="9" fill="#4f9c50" ${T}/><circle cx="20" cy="82" r="6" fill="#66b35c" ${T}/><path d="M112 84c0-8 4-14 8-18 4 4 8 10 8 18z" fill="#4f9c50" ${T}/><path d="M28 24c6-4 8 0 8 2 2-3 6-3 8 0M108 14c6-4 8 0 8 2 2-3 6-3 8 0" fill="none" ${T}/></svg>`,
+  crane: `<svg viewBox="0 0 150 160">${rock('#7d8794')}<path d="M8 90c0-10 24-14 66-14s66 4 66 14c0 9-24 13-66 13S8 99 8 90z" fill="#c9b48e" ${S}/><path d="M16 88h116" stroke="#a89068" stroke-width="3" stroke-dasharray="8 6"/>
+    <path d="M38 82 46 20h12l8 62z" fill="none" stroke="${INK}" stroke-width="9" stroke-linejoin="round"/><path d="M38 82 46 20h12l8 62zM43 62l20-14M45 42l14-12" fill="none" stroke="#f4a63a" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M40 18h84l-4 8H40z" fill="#f4a63a" ${S}/><path d="M22 14h20v16H22z" fill="#5a6473" ${S}/><path d="M52 18V4l58 14M52 4 30 14" fill="none" ${T}/><path d="M44 28h16v12H44z" fill="#cfeef8" ${S}/>
+    <path d="M112 26v18" ${T}/><g class="a-bob"><path d="M100 46h26v18h-26z" fill="#d9483b" ${S}/><path d="M100 52h26M113 46v18" ${T}/><path d="M112 40l-10 6M112 40l12 6" ${T}/></g>
+    <path d="M76 82V66h20v16z" fill="#2f9a91" ${S}/><path d="M82 66V52h18v14" fill="#e2b04a" ${S}/><path d="M80 74h12M88 59h8" ${T}/><path d="M108 84V74h20v10z" fill="#8f5bb0" ${S}/><path d="M112 79h12" ${T}/></svg>`,
+  mill: `<svg viewBox="0 0 150 160">${rock()}${grass}
+    <path d="M10 88c10-22 36-26 54-10 16-20 52-16 70 10-30 8-96 8-124 0z" fill="#8fd070" ${S}/><path d="M24 82c6-6 14-9 22-8M88 78c10-4 20-2 28 4" stroke="#c4ec9a" stroke-width="4" fill="none" stroke-linecap="round"/>
+    ${[[40, 40, 1, '#fff6e0', '#d9483b'], [104, 30, 1.12, '#ffe9c4', '#4a6fa8'], [74, 56, 0.72, '#fff', '#2f9a91']].map(([x, y, k, wall, roof], i) => `<g transform="translate(${x} ${y}) scale(${k})"><path d="M-10 40-7 0H7l3 40z" fill="${wall}" ${S}/><path d="M-9 2c1-12 17-12 18 0z" fill="${roof}" ${S}/><path d="M-3 40v-9a3 3 0 0 1 6 0v9z" fill="#7a4e34" ${T}/><g class="a-turn" style="animation-duration:${7 + i * 2}s">${[0, 90, 180, 270].map((a) => `<path d="M-1.500 0-6-25H4L1.500 0z" fill="#fffaf0" ${T} transform="rotate(${a})"/>`).join('')}</g><circle r="3.500" fill="#e2b04a" ${T}/></g>`).join('')}
+    <g transform="translate(22 78)"><circle r="6" fill="#fff" ${T}/><circle cx="-6" cy="-1" r="3" fill="#6b5566"/></g><g transform="translate(126 82)"><circle r="5" fill="#fff" ${T}/><circle cx="5" cy="-1" r="2.600" fill="#6b5566"/></g></svg>`,
+  yard: `<svg viewBox="0 0 150 160"><path d="M10 96h130l-10 22H20z" fill="#8a5a3c" ${S}/><path d="M18 104h114M22 111h106" ${T} opacity=".5"/><path d="M30 118c4 18 16 26 24 36 6-10 12-6 20-20 8 10 16 0 24 4 8-4 14-10 18-20z" fill="#6d8a96" ${S}/>
+    <path d="M18 96V30M46 96V22M104 96V22M132 96V30" stroke="${INK}" stroke-width="6.500"/><path d="M18 96V30M46 96V22M104 96V22M132 96V30" stroke="#c98b52" stroke-width="3"/><path d="M14 44h122M14 70h122" stroke="${INK}" stroke-width="5"/><path d="M14 44h122M14 70h122" stroke="#e0ac70" stroke-width="2"/>
+    <path d="M32 62c0-20 20-30 43-30s43 10 43 30-20 26-43 26-43-6-43-26z" fill="#fff6e0" ${S}/><path d="M54 36c-10 14-10 36 0 50M75 32v56M96 36c10 14 10 36 0 50" fill="none" ${T}/><path d="M32 62c0-20 20-30 43-30v56c-23 0-43-6-43-26z" fill="#d9483b" fill-opacity=".85" ${T}/>
+    <path d="M52 88h46l-6 10H58z" fill="#c98b52" ${S}/><path d="M118 20h14v10h-14z" fill="#f4c216" ${S}/><g class="a-zap"><path d="M98 50l6-4M100 56h8M98 62l6 4" stroke="#ffd45e" stroke-width="3" stroke-linecap="round"/></g><circle cx="94" cy="56" r="4" fill="#ffe27a" ${T}/></svg>`,
+  soot: `<svg viewBox="0 0 150 160">${rock('#5f5560')}<path d="M8 90c0-12 24-18 66-18s66 6 66 18c0 9-24 13-66 13S8 99 8 90z" fill="#8a7f86" ${S}/>
+    <path d="M12 86 30 40l16 20 10-16 20 42z" fill="#6d6270" ${S}/><path d="M30 40l-5 14 8 4 4-8z" fill="#a89fae"/>
+    <path d="M62 86V52h52v34z" fill="#b5583a" ${S}/><path d="M62 52l13-12v12l13-12v12l13-12v12l13-12v12" fill="#d9774f" ${S}/><path d="M68 62h10v10H68zM84 62h10v10H84zM100 62h10v10h-10z" fill="#ffd45e" ${T}/>
+    <path d="M118 86V26h14v60z" fill="#8a4a3a" ${S}/><path d="M118 34h14M118 46h14" stroke="#fff3da" stroke-width="4"/>
+    <g fill="#4b454f" ${T}><circle cx="122" cy="14" r="9"/><circle cx="110" cy="6" r="7"/><circle cx="134" cy="6" r="6"/><circle cx="98" cy="2" r="5"/></g>
+    <g transform="translate(46 78)">${'<g class="a-turn"><circle r="9" fill="#e2a050" stroke="#3b2a30" stroke-width="2.600" stroke-dasharray="4 2.200"/><circle r="8" fill="#e2a050"/></g><circle r="3" fill="#fff3da" stroke="#3b2a30" stroke-width="2"/>'}</g></svg>`,
+  free: `<svg viewBox="0 0 150 160"><path d="M75 6c34 0 60 26 60 60s-26 60-60 60-60-26-60-60S41 6 75 6z" fill="#2d6fae" ${S}/><path d="M75 16c28 0 50 22 50 50s-22 50-50 50-50-22-50-50 22-50 50-50z" fill="#dff1fb" ${T}/>
+    ${Array.from({ length: 12 }, (_, i) => `<path d="M75 20v${i % 3 ? 5 : 10}" stroke="${INK}" stroke-width="${i % 3 ? 2 : 3.400}" stroke-linecap="round" transform="rotate(${i * 30} 75 66)"/>`).join('')}
+    <g transform="translate(75 66)"><g class="a-swing" style="animation-duration:5s"><path d="M0-36 9 0H-9z" fill="#d9483b" ${S}/><path d="M0 36 9 0H-9z" fill="#fffaf0" ${S}/></g><circle r="5" fill="#e2b04a" ${T}/></g></svg>`,
   dusk: `<svg viewBox="0 0 150 160">${rock('#8a5f58')}<path d="M8 90c0-12 24-18 66-18s66 6 66 18c0 9-24 13-66 13S8 99 8 90z" fill="#d8a05a" ${S}/>
     <path d="M26 86V30h22v56zM100 86V30h22v56z" fill="#e8b98a" ${S}/><path d="M20 30c0-28 108-28 108 0v8H20z" fill="#c9743c" ${S}/><path d="M22 18h8v10h-8zM40 9h8v10h-8zM70 4h8v10h-8zM100 9h8v10h-8zM118 18h8v10h-8z" fill="#c9743c" ${T}/>
     <path d="M48 86V60c0-14 10-22 26-22s26 8 26 22v26" fill="none" stroke="${INK}" stroke-width="3"/><circle cx="74" cy="66" r="13" fill="#ff8a3a" ${T}/><path d="M61 74h26M58 81h32" stroke="${INK}" stroke-width="2.400" stroke-linecap="round"/><path d="M34 44h6v10h-6zM108 44h6v10h-6z" fill="#ffe9a0" ${T}/></svg>`,
 };
 
 // 太陽（空の道を渡る。残りの手番）
-export const sunIcon = `<svg viewBox="0 0 48 48" class="sun-ic"><g class="a-turn">${Array.from({ length: 8 }, (_, i) => `<path d="M24 2l4 8h-8z" fill="#ffb52e" ${T} transform="rotate(${i * 45} 24 24)"/>`).join('')}</g><circle cx="24" cy="24" r="12.500" fill="#ffd84a" ${S}/></svg>`;
+export const sunIcon = `<svg viewBox="0 0 48 48" class="sun-ic"><g transform="translate(24 24)"><g class="a-turn">${Array.from({ length: 8 }, (_, i) => `<path d="M0-22l4 8h-8z" fill="#ffb52e" ${T} transform="rotate(${i * 45})"/>`).join('')}</g></g><circle cx="24" cy="24" r="12.500" fill="#ffd84a" ${S}/></svg>`;
 export { icon };

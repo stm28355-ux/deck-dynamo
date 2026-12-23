@@ -23,7 +23,10 @@ export const saveSettings = (o) => write(SETTINGS, o);
 // 記録：増えると嬉しい数だけ（回数・最大・時間）。割合やミスの数は入れない（手順7）。
 // laps は区切り（試合・周・日など。core/game.js の segmentOf）ごとの時間。欄は最初に決める（後から足すと古い記録に残らない）
 export function loadRecords() {
-  return { counts: {}, max: {}, playSec: 0, laps: [], ...read(RECORDS, {}) };
+  const r = { counts: {}, max: {}, playSec: 0, laps: [], ...read(RECORDS, {}) };
+  // 0.2.0 の3つの航路は、目標と荷棚が今と違う。最短の手番だけ数え直す（起動した印は残す）
+  if (!r.v) { for (const id of ['calm', 'rift', 'dusk']) delete r.max[`best:${id}`]; r.v = 2; }
+  return r;
 }
 export const saveRecords = (r) => write(RECORDS, r);
 export const addCount = (r, k, n = 1) => { r.counts[k] = (r.counts[k] ?? 0) + n; };
