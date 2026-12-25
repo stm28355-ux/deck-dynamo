@@ -37,7 +37,7 @@ export const STAGES = [
     id: 'mill', name: '風車の丘', turns: 10, cols: 4, rows: 2,
     slots: [S(0, 0, 1, 'wheel'), S(1, 0, 2, 'winch'), S(2, 0, 5), S(0, 1, 1), S(1, 1, 6, 'flywheel'), S(3, 0.5, 'E'), S(2, 1, 5)],
     deck: start(3, 3, 4),
-    shelf: { coal: 4, jar: 5, bolt: 5, valve: 4, rivet: 4, sail: 3, wind: 2, pFlywheel: 1, pDynamo: 1, pWinch: 1 },
+    shelf: { coal: 4, jar: 5, bolt: 5, valve: 4, rivet: 4, sail: 3, wind: 2, pArc: 1, pCam: 1, pWheel: 1 },
     goals: { mass: 44 },
   },
   {
@@ -95,13 +95,13 @@ export function freeStage(id) {
   const all = Object.keys(CARDS).filter((k) => CARDS[k].cost);
   const of = (kind) => all.filter((k) => CARDS[k].kind === kind);
   // 3色のどれかを出す札を2〜3、働き3、設計図4〜5。最初の3色の札があるので、どの組み合わせでも払える
-  const chosen = [...pick(of('power'), 3), ...pick(of('work').filter((k) => k !== 'broom'), 3), ...pick(of('plan').filter((k) => k !== 'pSweeper'), 4)];
+  const chosen = [...pick(of('power'), 3), ...pick(of('work').filter((k) => k !== 'broom'), 3), ...pick(of('plan').filter((k) => k !== 'pSweeper' && !(k === 'pWinch' && b.id === 'comb')), 4)];
   const soot = chosen.some((k) => CARDS[k].soot || (CARDS[k].build === 'overheat'));
   // すすが出る組み合わせの時だけ、すすの相棒を混ぜる
   if (soot && chosen.includes('valve') && code % 2) chosen[chosen.indexOf('valve')] = 'broom';
   if (soot) { const i = chosen.findLastIndex((k) => CARDS[k].kind === 'plan' && k !== 'pOverheat'); const [v, next] = rand(r); r = next; if (v < 0.5) chosen[i] = 'pSweeper'; }
   const order = Object.keys(CARDS);
-  const shelf = Object.fromEntries(chosen.sort((a, c) => order.indexOf(a) - order.indexOf(c)).map((k) => [k, SUPPLY[CARDS[k].kind] + (['pDynamo', 'pArc', 'pWinch', 'pBoiler'].includes(k) ? 1 : 0)]));
+  const shelf = Object.fromEntries(chosen.sort((a, c) => order.indexOf(a) - order.indexOf(c)).map((k) => [k, SUPPLY[CARDS[k].kind] + (['pDynamo', 'pArc', 'pBoiler'].includes(k) ? 1 : 0)]));
   const goals = { mass: b.goals.mass, trio: b.goals.trio, ...(shelf.pLathe ? { gears: b.goals.gears } : {}) };
   const st = { id, free: true, board, code: Number(code), pace, name: `自由な空・${b.name}`, turns: PACES[pace].turns, cols: b.cols, rows: b.rows, slots: b.slots, deck: START_DECK, shelf, goals };
   cache.set(id, st);

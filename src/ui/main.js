@@ -28,6 +28,8 @@ const sky = makeSky(document.getElementById('sky'));
 const fx = makeFx(document.getElementById('fx'));
 let rec = loadRecords();
 let saved = load();
+// 荷棚の中身が変わった航路の続きは、始めからにする（版を上げた時）
+if (saved && Object.keys(stageOf(saved.stage)?.shelf ?? {}).join() !== Object.keys(saved.shelf).join()) saved = null;
 const settings = loadSettings();
 setAudio(settings);
 let lapStart = now();

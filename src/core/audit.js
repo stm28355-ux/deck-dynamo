@@ -30,6 +30,8 @@ export function auditShown() {
     // カムが2台あると、互いに動かし合って止まらない
     const cams = st.slots.filter((x) => x.m === 'cam').length + (st.shelf.pCam ?? 0) + st.deck.filter((k) => k === 'pCam').length;
     if (cams > 1) out.push(`${st.name}：カムは1台まで`);
+    // 機械は何回でも動くので、2台目は、流す先に相手がいるか、別の管で力を受けられる時だけ意味がある（1.0.0。人が見つけた）
+    for (const k of Object.keys(st.shelf)) if (CARDS[k].build && !usefulTwin(st, CARDS[k].build)) out.push(`${st.name}：${CARDS[k].name} は、建てても今ある機械と同じ働きしかしない`);
     // すすの相棒は、すすが出る航路だけに置く
     const makesSoot = st.deck.includes('soot') || Object.keys(st.shelf).some((k) => CARDS[k].soot) || [...has].some((m) => MACHINES[m].soot);
     if (!makesSoot && (has.has('sweeper') || st.shelf.broom)) out.push(`${st.name}：すすが出ないのに、すすを取る物がある`);
@@ -39,4 +41,22 @@ export function auditShown() {
     for (const k of Object.keys(st.shelf)) for (const c of COLORS) if (CARDS[k].cost[c] && !colors.has(c)) out.push(`${st.name}：${CARDS[k].name} の払う色が出せない`);
   }
   return out;
+}
+
+// 2台目に使い道があるか：始めの機械と同じ物を建てる時、力を作る機械の先に、今ある台には届かず、空いた台に届く物があるか
+export function usefulTwin(st, m) {
+  const M = MACHINES[m];
+  const at = st.slots.flatMap((x, i) => (x.m === m ? [i] : []));
+  if (!at.length || !M.need) return true;
+  const outs = (id) => { const x = MACHINES[id]; return x.hold ? COLORS : [...(x.out ?? []), x.kinds, x.dawn, x.sweep, x.burn, x.spin].filter(Boolean).map((o) => o[0]); };
+  // 流す先に受け取る機械（か、もう1回動かすカム）があるなら、建てる場所で働きが変わる
+  const others = [...st.slots.map((x) => x.m), ...[...st.deck, ...Object.keys(st.shelf)].map((k) => CARDS[k].build)].filter((x) => x && x !== m);
+  if (outs(m).length && others.some((x) => MACHINES[x].again || outs(m).includes(MACHINES[x].need?.[0]))) return true;
+  const gives = (id) => outs(id).includes(M.need[0]);
+  const later = [...st.deck, ...Object.keys(st.shelf)].map((k) => CARDS[k].build).filter(Boolean).some(gives);
+  return st.slots.some((x, u) => {
+    if (x.m ? !gives(x.m) : !later) return false;
+    const path = pathFrom(st, u);
+    return !path.some((k) => at.includes(k)) && path.some((k) => !st.slots[k].m);
+  });
 }

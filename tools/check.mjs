@@ -192,6 +192,32 @@ const winAndNext = async ({ ev, open, has, mouse, st, idle, ok }) => {
   ok('次の航路へ進む', (await ev('document.body.dataset.screen')) === '航路:風車の丘' && !(await has('.banner')) && (await st()).turn === 1);
 };
 
+// 乗せた時に押す所が逃げないか：押せる物のふち（上と下）にカーソルを置き、乗ったままかを見る。押しながら少し動いても札が出るか
+const edges = (scenes, press) => async ({ p, ev, open, idle, st, ok }) => {
+  const move = (x, y, type = 'mouseMoved') => p.send('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', buttons: type === 'mouseReleased' ? 0 : type === 'mouseMoved' ? 0 : 1, clickCount: 1 });
+  const bad = []; let n = 0;
+  for (const scene of scenes) {
+    await open(`?test=${scene}`);
+    await sleep(1700); // 旗や札が落ち着いてから
+    const list = await ev(`(() => { const seen = {}; return [...document.querySelectorAll('button, [data-act]')].flatMap((e, i) => { const c = e.classList[0] ?? e.parentElement.className; seen[c] = (seen[c] ?? 0) + 1; if (seen[c] > 3) return []; // 同じ見た目の物は3つまで
+      e.dataset.edge = i; const b = e.getBoundingClientRect(); if (!b.width) return []; const x = b.x + b.width * .5; return [b.top + 1.5, b.bottom - 1.5].filter((y) => y < innerHeight && document.elementFromPoint(x, y)?.closest('[data-edge]') === e).map((y) => [i, x, y]); }); })()`);
+    for (const [i, x, y] of list) {
+      await move(2, 300); await move(x, y); n++;
+      const seen = await ev(`(async () => { const e = document.querySelector('[data-edge="${i}"]'); const o = []; for (let k = 0; k < 9; k++) { await new Promise((r) => setTimeout(r, 25)); o.push(e.matches(':hover')); } return [new Set(o.slice(1)).size === 1, e.className || e.dataset.act]; })()`);
+      if (!seen[0]) bad.push(`${scene} ${seen[1]}`);
+    }
+  }
+  ok(`押せる物のふち ${n} か所で、乗ったり外れたりが続かない ${bad.join('・')}`, n > 8 && !bad.length);
+  if (!press) return;
+  await open('?test=first'); await idle();
+  const b = await ev(`(() => { const r = document.querySelector('.hand .card:not(.gone)').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+  const n0 = (await st()).hand.length;
+  await move(...b); await move(...b, 'mousePressed');
+  await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: b[0] + 16, y: b[1] + 6, button: 'left', buttons: 1 });
+  await move(b[0] + 16, b[1] + 6, 'mouseReleased'); await sleep(60);
+  ok('押しながら手が少し動いても、札が出る', (await st()).hand.length === n0 - 1);
+};
+
 // ボットの手を本物の画面に通す：新しい機械・札の動きを全部見せて、終わった後の数字が決まりの数と合うか
 const botRun = (ids) => async ({ ev, open, ok }) => {
   for (const [id, force] of ids) {
@@ -267,7 +293,7 @@ const phone = async ({ ev, open, has, mouse, st, idle, ok }) => {
 };
 
 try {
-  await Promise.all([part('始める・戻す', startAndUndo), part('起動・次の航路', winAndNext), part('スマホ', phone, [375, 812]), part('終わりまで', playThrough), part('引っぱる・窓', dragAndDialogs), part('続きから・やめる', saveAndQuit), part('自由な遊び', freePlay), part('ボット1', botRun([['bell'], ['crane'], ['mill'], ['yard'], ['rift']])), part('ボット2', botRun([['soot'], ['dusk0'], ['whole'], ['play'], ['freego']]))]);
+  await Promise.all([part('始める・戻す', startAndUndo), part('起動・次の航路', winAndNext), part('スマホ', phone, [375, 812]), part('終わりまで', playThrough), part('引っぱる・窓', dragAndDialogs), part('続きから・やめる', saveAndQuit), part('自由な遊び', freePlay), part('ふち1', edges(['play'], true)), part('ふち2', edges(['whole', 'win'])), part('ふち3', edges(['free', 'mapmid'])), part('ボット1', botRun([['bell'], ['crane'], ['mill'], ['yard'], ['rift']])), part('ボット2', botRun([['soot'], ['dusk0'], ['whole'], ['play'], ['freego']]))]);
   ok(`エラー 0（${errors.length}）`, !errors.length);
   if (errors.length) console.log(errors.slice(0, 5).join('\n'));
 } finally { clearTimeout(stop); await conn.close(); server.close(); }

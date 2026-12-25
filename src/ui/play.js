@@ -215,7 +215,7 @@ export function makePlay({ root, fx, sky, onEnd, onAct, onPile, menu, crewOf = (
     for (const c of hand) {
       if (cards.has(c.u)) continue;
       added = true;
-      const e = el(`<button class="card ${cardClass(c.k)}" data-act="card:${c.k}" data-u="${c.u}" aria-label="${CARDS[c.k].name}">${cardFace(c.k)}</button>`);
+      const e = el(`<button class="card ${cardClass(c.k)}" data-act="card:${c.k}" data-u="${c.u}" aria-label="${CARDS[c.k].name}"><i class="hit"></i>${cardFace(c.k)}</button>`);
       e.style.width = rem(L.card.w);
       e.style.height = rem(L.card.h);
       const o = from ?? L.deck;
@@ -649,8 +649,9 @@ export function makePlay({ root, fx, sky, onEnd, onAct, onPile, menu, crewOf = (
     let from = null;
     let moved = false;
     let base = '';
+    let t0 = 0;
     onDrag(e, {
-      start: (ev) => { from = [ev.clientX, ev.clientY]; moved = false; base = e.style.transform; hover = `card:${c.k}`; talk(); },
+      start: (ev) => { t0 = performance.now(); from = [ev.clientX, ev.clientY]; moved = false; base = e.style.transform; hover = `card:${c.k}`; talk(); },
       move: (ev) => {
         const dx = ev.clientX - from[0];
         const dy = ev.clientY - from[1];
@@ -681,6 +682,9 @@ export function makePlay({ root, fx, sky, onEnd, onAct, onPile, menu, crewOf = (
           ok = commit({ a: 'play', u: c.u });
           if (ok && over != null && G.canAct(s, { a: 'pour', at: over })) commit({ a: 'pour', at: over });
         }
+        // 押しながら手が少し動いただけ（すばやく放した・ほとんど動いていない）なら、押したとみなす
+        const tap = !up && over == null && (performance.now() - t0 < 320 || Math.hypot(ev.clientX - from[0], ev.clientY - from[1]) < 24);
+        if (!ok && tap) { placeHand(s.hand); pressCard(c.u); return; }
         if (!ok) { if (wasArmed && up) play('no'); placeHand(s.hand); hints(); }
       },
     });
